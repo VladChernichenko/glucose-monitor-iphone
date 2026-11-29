@@ -225,28 +225,68 @@ final class AppState: ObservableObject {
         LockScreenWidgetSnapshot.allWidgetKinds.forEach { WidgetCenter.shared.reloadTimelines(ofKind: $0) }
     }
 
-    /// Glucose value in mmol/L for `POST /api/glucose-calculations/` (web sends mmol).
-    /// Falls back to the most recent manually logged note glucoseValue (within 4h) when no CGM.
-    func currentGlucoseMmolForAPI() -> Double? {
-        let cgmStaleCutoff = Date().addingTimeInterval(-30 * 60)
-        if let v = currentReading?.value,
-           let ts = currentReading?.timestamp, ts >= cgmStaleCutoff {
-            let unit = currentReading?.unit ?? "mmol/L"
-            return GlucoseUnit.toMmol(v, unit: unit)
+    /// Where "now" comes from: the CGM, or a glucometer value the user logged in a note.
+    enum GlucoseSource: Equatable {
+        case cgm(mmol: Double, time: Date?)
+        case manual(mmol: Double, time: Date)
+
+        var mmol: Double {
+            switch self {
+            case .cgm(let v, _), .manual(let v, _): return v
+            }
         }
-        let cutoff = Date().addingTimeInterval(-4 * 3600)
-        return notes
-            .filter { $0.glucoseValue != nil && ($0.timestamp ?? .distantPast) >= cutoff }
-            .sorted { ($0.timestamp ?? .distantPast) > ($1.timestamp ?? .distantPast) }
-            .first?.glucoseValue
+
+        var isManual: Bool {
+            if case .manual = self { return true }
+            return false
+        }
     }
 
-    /// When the value `currentGlucoseMmolForAPI()` returns was measured. That value is the CGM reading while it
-    /// is under 30 min old, otherwise the latest logged fingerstick; dating a fingerstick with the CGM sample
-    /// time (or "now") would make the widget and Siri present it as a fresher reading than it is.
-    static func glucoseValueTime(cgmTimestamp: Date?, newestHistoryTime: Date?, manualTimestamp: Date?, now: Date) -> Date {
-        if let cgm = cgmTimestamp, cgm >= now.addingTimeInterval(-30 * 60) { return cgm }
-        if let manual = manualTimestamp { return manual }
+    /// The CGM counts as silent once its newest reading is older than this.
+    static let cgmSilenceThreshold: TimeInterval = 15 * 60
+    /// A logged glucometer value is considered for "now" only within this window.
+    static let manualGlucoseWindow: TimeInterval = 4 * 3600
+
+    /// A glucometer value becomes "now" when it is within `manualGlucoseWindow`, newer than the last CGM
+    /// reading, and the CGM is silent (no reading, or the newest is older than `cgmSilenceThreshold`).
+    /// Otherwise the CGM is the source, at any age (as the dashboard has always shown it).
+    static func glucoseSource(cgmMmol: Double?, cgmTime: Date?, manualMmol: Double?, manualTime: Date?,
+                              now: Date) -> GlucoseSource? {
+        if let m = manualMmol, let mt = manualTime, mt >= now.addingTimeInterval(-manualGlucoseWindow) {
+            let cgmSilent = cgmMmol == nil || cgmTime.map { $0 < now.addingTimeInterval(-cgmSilenceThreshold) } ?? false
+            let newerThanCgm = cgmMmol == nil || cgmTime.map { mt > $0 } ?? false
+            if cgmSilent && newerThanCgm { return .manual(mmol: m, time: mt) }
+        }
+        if let c = cgmMmol { return .cgm(mmol: c, time: cgmTime) }
+        return nil
+    }
+
+    /// The source of "now" for the dashboard, the forecast request, the widget and Siri.
+    var currentGlucoseSource: GlucoseSource? {
+        let cgmMmol = currentReading?.value.map { GlucoseUnit.toMmol($0, unit: currentReading?.unit ?? "mmol/L") }
+        let manual = latestManualGlucose
+        return Self.glucoseSource(cgmMmol: cgmMmol, cgmTime: currentReading?.timestamp,
+                                  manualMmol: manual?.value, manualTime: manual?.timestamp, now: Date())
+    }
+
+    /// Glucose value in mmol/L for the widget, Siri and local estimates: the glucometer value while it is
+    /// the source, otherwise the CGM reading while it is under 30 min old.
+    func currentGlucoseMmolForAPI() -> Double? {
+        switch currentGlucoseSource {
+        case .manual(let v, _):
+            return v
+        case .cgm(let v, let ts):
+            guard let ts, ts >= Date().addingTimeInterval(-30 * 60) else { return nil }
+            return v
+        case nil:
+            return nil
+        }
+    }
+
+    /// When the value of `source` was measured; dating a fingerstick with the CGM sample time (or "now")
+    /// would make the widget and Siri present it as a fresher reading than it is.
+    static func glucoseValueTime(source: GlucoseSource?, cgmTimestamp: Date?, newestHistoryTime: Date?, now: Date) -> Date {
+        if case .manual(_, let t) = source { return t }
         return cgmTimestamp ?? newestHistoryTime ?? now
     }
 
@@ -259,7 +299,7 @@ final class AppState: ObservableObject {
 
     /// Most recent manually logged glucose from notes (within 4h), regardless of CGM.
     var latestManualGlucose: (value: Double, timestamp: Date)? {
-        let cutoff = Date().addingTimeInterval(-4 * 3600)
+        let cutoff = Date().addingTimeInterval(-Self.manualGlucoseWindow)
         guard let note = notes
             .filter({ $0.glucoseValue != nil && ($0.timestamp ?? .distantPast) >= cutoff })
             .sorted(by: { ($0.timestamp ?? .distantPast) > ($1.timestamp ?? .distantPast) })
@@ -502,9 +542,9 @@ final class AppState: ObservableObject {
             .sorted { $0.time < $1.time }
             .map { LockScreenWidgetSnapshot.ChartPoint(time: $0.time, mmol: $0.mmol) }
         let readingAgeStart = Self.glucoseValueTime(
+            source: currentGlucoseSource,
             cgmTimestamp: currentReading?.timestamp,
             newestHistoryTime: glucoseHistory.last?.time,
-            manualTimestamp: latestManualGlucose?.timestamp,
             now: Date()
         )
         let snap = LockScreenWidgetSnapshot(
@@ -572,20 +612,8 @@ final class AppState: ObservableObject {
 
     private func refreshCalculations() async {
         let generation = authGeneration
-        // Use any available CGM reading regardless of age - the UI already shows "Updated X ago".
-        // Fall back to a recent manual note only when no CGM reading is available at all.
-        let mmol: Double?
-        if let v = currentReading?.value {
-            let unit = currentReading?.unit ?? "mmol/L"
-            mmol = GlucoseUnit.toMmol(v, unit: unit)
-        } else {
-            let cutoff = Date().addingTimeInterval(-4 * 3600)
-            mmol = notes
-                .filter { $0.glucoseValue != nil && ($0.timestamp ?? .distantPast) >= cutoff }
-                .sorted { ($0.timestamp ?? .distantPast) > ($1.timestamp ?? .distantPast) }
-                .first?.glucoseValue
-        }
-        guard let mmol else {
+        // CGM at any age (the UI shows "Updated X ago"), or the glucometer value while the sensor is silent.
+        guard let mmol = currentGlucoseSource?.mmol else {
             guard generation == authGeneration else { return }
             // Nothing to calculate from yet (e.g. first launch, no CGM/notes) - not a refresh
             // failure, so there's nothing stale to flag.
