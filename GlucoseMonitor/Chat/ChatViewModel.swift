@@ -63,8 +63,10 @@ final class ChatViewModel: ObservableObject {
 
     /// History plus the pinned prompt bubble, in display order.
     var bubbles: [ChatItem] {
-        guard let event = pendingPrompt else { return items }
-        return items + [ChatItem(id: "prompt-\(event.id)", createdAt: event.windowEnd,
+        // A photo-only message whose photo was deleted with its meal note has nothing left to show.
+        let shown = items.filter { $0.kind != .user(text: "", hasPhoto: false) }
+        guard let event = pendingPrompt else { return shown }
+        return shown + [ChatItem(id: "prompt-\(event.id)", createdAt: event.windowEnd,
                                  kind: .glycemicPrompt(event, text: pendingPromptText))]
     }
 

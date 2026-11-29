@@ -531,6 +531,18 @@ final class ChatViewModelTests: XCTestCase {
         await vm.refreshLoggedUndoState()
         XCTAssertEqual(vm.items[0].kind, .user(text: "", hasPhoto: false))
         XCTAssertNil(vm.sentPhotos[localId])
+        // Photo-only, so the bubble has nothing left: no empty row.
+        XCTAssertFalse(vm.bubbles.contains { $0.id == localId })
+        XCTAssertTrue(vm.bubbles.contains { $0.kind == .assistant(text: "Pear, 22 g carbs.") })
+    }
+
+    func testMessageWithTextKeepsItsBubbleWhenThePhotoIsDeleted() async {
+        let fake = FakeAssistantService()
+        fake.pages = [[BackendAPI.ChatMessageDTO(id: "u1", createdAt: fixedNow, role: "USER", text: "pear",
+                                                 intent: nil, hasPhoto: false, noteIds: [], payload: nil)]]
+        let vm = makeVM(fake, pageSize: 50)
+        await vm.loadInitial()
+        XCTAssertEqual(vm.bubbles.map(\.kind), [.user(text: "pear", hasPhoto: false)])
     }
 
     // MARK: - Glycemic prompt
