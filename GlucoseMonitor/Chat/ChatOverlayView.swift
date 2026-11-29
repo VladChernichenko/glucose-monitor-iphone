@@ -302,6 +302,7 @@ struct ChatOverlayView: View {
         TextField("Write or add a photo…", text: $draft, axis: .vertical)
             .lineLimit(1...4)
             .focused($inputFocused)
+            .keyboardHideAccessory()
     }
 
     private func pickFoodPhoto() {
