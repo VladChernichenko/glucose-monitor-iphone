@@ -32,7 +32,7 @@ struct ChatMessageRow: View {
                 Spacer(minLength: 48)
                 VStack(alignment: .trailing, spacing: 4) {
                     // The photo stands on its own, without the blue bubble around it.
-                    if let sentPhoto {
+                    if hasPhoto, let sentPhoto {
                         Button { showFullPhoto = true } label: {
                             Image(uiImage: sentPhoto)
                                 .resizable()

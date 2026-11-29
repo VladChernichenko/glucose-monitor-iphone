@@ -507,6 +507,32 @@ final class ChatViewModelTests: XCTestCase {
         XCTAssertTrue(hasPhoto)
     }
 
+    func testPhotoOfADeletedMealNoteLeavesTheSentBubble() async {
+        let fake = FakeAssistantService()
+        fake.scriptedEvents = [.token("Pear, 22 g carbs."),
+                               .done(.init(userMessageId: "srv-u1", assistantMessageId: "srv-a1", intent: nil))]
+        let vm = makeVM(fake, pageSize: 50)
+        await vm.loadInitial()
+        // A real JPEG so the bubble keeps a local copy to show right away.
+        let jpeg = UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2)).jpegData(withCompressionQuality: 0.5) { _ in }
+        await vm.send(text: "", photoJPEG: jpeg)
+        let localId = vm.items[0].id
+        XCTAssertNotNil(vm.sentPhotos[localId])
+
+        // Still stored: nothing changes.
+        fake.pages = [[BackendAPI.ChatMessageDTO(id: "srv-u1", createdAt: fixedNow, role: "USER", text: "",
+                                                 intent: nil, hasPhoto: true, noteIds: [], payload: nil)]]
+        await vm.refreshLoggedUndoState()
+        XCTAssertEqual(vm.items[0].kind, .user(text: "", hasPhoto: true))
+
+        // The meal note was deleted, and its photo with it: the server message has no photo any more.
+        fake.pages = [[BackendAPI.ChatMessageDTO(id: "srv-u1", createdAt: fixedNow, role: "USER", text: "",
+                                                 intent: nil, hasPhoto: false, noteIds: [], payload: nil)]]
+        await vm.refreshLoggedUndoState()
+        XCTAssertEqual(vm.items[0].kind, .user(text: "", hasPhoto: false))
+        XCTAssertNil(vm.sentPhotos[localId])
+    }
+
     // MARK: - Glycemic prompt
 
     private func promptEvent() -> BackendAPI.GlycemicEvent {

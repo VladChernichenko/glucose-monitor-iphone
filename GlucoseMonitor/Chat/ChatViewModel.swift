@@ -7,6 +7,10 @@ final class ChatViewModel: ObservableObject {
     @Published private(set) var items: [ChatItem] = []
     /// Photos the user sent in this session, by local item id: shown in the bubble right after sending.
     @Published private(set) var sentPhotos: [String: UIImage] = [:]
+    /// Server message id of each local user bubble, from the stream's Done, so a later history read can
+    /// tell when its photo was deleted with the meal note.
+    private var serverIdForLocal: [String: String] = [:]
+    private var streamingUserItemId: String?
     /// Id of the message that was on top before an older page was prepended; the view scrolls back to it.
     @Published private(set) var scrollAnchorId: String?
     @Published private(set) var isSending = false
@@ -138,7 +142,9 @@ final class ChatViewModel: ObservableObject {
         do {
             let page = try await service.fetchHistory(before: nil, limit: pageSize)
             if historyLoaded {
-                appendNoteCaptions(Self.items(fromNewestFirst: page))
+                let mapped = Self.items(fromNewestFirst: page)
+                appendNoteCaptions(mapped)
+                dropDeletedPhotos(mapped)
             } else {
                 let fresh = Self.items(fromNewestFirst: page).filter { item in !items.contains { $0.id == item.id } }
                 items = fresh + items
@@ -237,6 +243,8 @@ final class ChatViewModel: ObservableObject {
 
         let sentAt = now()
         let userItemId = "local-\(UUID().uuidString)"
+        streamingUserItemId = userItemId
+        defer { streamingUserItemId = nil }
         if let photoJPEG, let image = UIImage(data: photoJPEG) { sentPhotos[userItemId] = image }
         items.append(ChatItem(id: userItemId, createdAt: sentAt,
                               kind: .user(text: trimmed, hasPhoto: photoJPEG != nil)))
@@ -297,6 +305,9 @@ final class ChatViewModel: ObservableObject {
             notesWritten(logged.noteIds)
         case .done(let done):
             flushHeldReply(replyId)
+            if let local = streamingUserItemId, let serverId = done.userMessageId {
+                serverIdForLocal[local] = serverId
+            }
             if case .logged(var entry) = items[i].kind {
                 entry.undoMessageId = done.userMessageId ?? done.assistantMessageId
                 items[i].kind = .logged(entry)
@@ -538,6 +549,7 @@ final class ChatViewModel: ObservableObject {
         guard historyLoaded, let page = try? await service.fetchHistory(before: nil, limit: pageSize) else { return }
         let mapped = Self.items(fromNewestFirst: page)
         appendNoteCaptions(mapped)
+        dropDeletedPhotos(mapped)
         let undoneIds = Set(mapped.compactMap { item -> String? in
             guard case .logged(let entry) = item.kind, entry.undone else { return nil }
             return entry.undoMessageId
@@ -553,6 +565,22 @@ final class ChatViewModel: ObservableObject {
                   let id = entry.undoMessageId, undoneIds.contains(id) else { continue }
             entry.undone = true
             items[i].kind = .logged(entry)
+        }
+    }
+
+    /// A meal note deleted with its photo frees the photo on the backend too (the chat message no longer
+    /// has one): stop showing it in the bubble, local copy included.
+    private func dropDeletedPhotos(_ mapped: [ChatItem]) {
+        var serverHasPhoto: [String: Bool] = [:]
+        for item in mapped {
+            if case .user(_, let hasPhoto) = item.kind { serverHasPhoto[item.id] = hasPhoto }
+        }
+        for i in items.indices {
+            guard case .user(let text, true) = items[i].kind else { continue }
+            let id = items[i].id
+            guard serverHasPhoto[serverIdForLocal[id] ?? id] == false else { continue }
+            items[i].kind = .user(text: text, hasPhoto: false)
+            sentPhotos[id] = nil
         }
     }
 
