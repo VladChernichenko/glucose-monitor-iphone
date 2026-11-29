@@ -253,8 +253,18 @@ struct NoteRowView: View {
                     .lineLimit(2)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.trailing, hasPhoto ? 52 : 0)
+        .overlay(alignment: .trailing) {
+            if let photoUrl = note.photoUrl, !photoUrl.isEmpty {
+                NotePhotoThumbnail(urlString: photoUrl, width: 44, height: 44)
+                    .accessibilityLabel("Meal photo")
+            }
+        }
         .padding(.vertical, 2)
     }
+
+    private var hasPhoto: Bool { !(note.photoUrl ?? "").isEmpty }
 
     private func activityRowTitle(_ note: BackendAPI.GlucoseNote) -> String {
         if note.isActivity,

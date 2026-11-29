@@ -200,7 +200,8 @@ struct ChatOverlayView: View {
                                        proposal: proposalActions,
                                        removal: removalActions,
                                        sickMode: sickActions,
-                                       struck: struck.contains(item.id))
+                                       struck: struck.contains(item.id),
+                                       sentPhoto: model.sentPhotos[item.id])
                         .id(item.id)
                     }
                     Color.clear.frame(height: 1).id(Self.bottomId)

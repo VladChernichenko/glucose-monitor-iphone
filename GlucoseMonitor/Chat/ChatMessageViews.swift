@@ -16,6 +16,14 @@ struct ChatMessageRow: View {
     var sickMode: ((SickModeChatCard) -> SickModeChatActions)?
     /// The explanation of a declined or deleted meal plan: struck through and muted.
     var struck = false
+    /// The photo itself when it was sent from this device in this session; otherwise a "Photo" label.
+    var sentPhoto: UIImage? = nil
+    @State private var showFullPhoto = false
+
+    /// Backend proxy for a stored chat photo; nil for a bubble not yet saved on the server ("local-" id).
+    static func photoURL(_ itemId: String) -> String? {
+        itemId.hasPrefix("local-") ? nil : "/api/assistant/messages/\(itemId)/photo"
+    }
 
     var body: some View {
         switch item.kind {
@@ -23,7 +31,23 @@ struct ChatMessageRow: View {
             HStack {
                 Spacer(minLength: 48)
                 VStack(alignment: .trailing, spacing: 4) {
-                    if hasPhoto {
+                    if let sentPhoto {
+                        Button { showFullPhoto = true } label: {
+                            Image(uiImage: sentPhoto)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: 160, height: 120)
+                                .clipShape(RoundedRectangle(cornerRadius: 10))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Sent photo")
+                    } else if hasPhoto, let url = Self.photoURL(item.id) {
+                        Button { showFullPhoto = true } label: {
+                            NotePhotoThumbnail(urlString: url, width: 160, height: 120)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Sent photo")
+                    } else if hasPhoto {
                         Label("Photo", systemImage: "photo")
                             .font(.caption)
                             .foregroundStyle(.white.opacity(0.9))
@@ -34,6 +58,9 @@ struct ChatMessageRow: View {
                 .padding(.vertical, 8)
                 .foregroundStyle(.white)
                 .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 16))
+            }
+            .fullScreenCover(isPresented: $showFullPhoto) {
+                FullScreenPhotoView(image: sentPhoto, urlString: Self.photoURL(item.id))
             }
         case .assistant(let text):
             HStack {
@@ -199,5 +226,41 @@ struct TypingDots: View {
         .foregroundStyle(.secondary)
         .onReceive(timer) { _ in phase = (phase + 1) % 3 }
         .accessibilityLabel("Assistant is replying")
+    }
+}
+
+/// A chat or note photo shown full screen; tap anywhere or the close button to dismiss.
+struct FullScreenPhotoView: View {
+    var image: UIImage?
+    var urlString: String?
+    @State private var loaded: UIImage?
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            Color.black.ignoresSafeArea()
+            if let img = image ?? loaded {
+                Image(uiImage: img)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ProgressView().tint(.white).frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            Button { dismiss() } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.title)
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(.white, .white.opacity(0.3))
+            }
+            .padding()
+            .accessibilityLabel("Close photo")
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { dismiss() }
+        .task {
+            guard image == nil, let urlString else { return }
+            loaded = await NotePhotoCache.shared.image(for: urlString, maxPixel: 2400)
+        }
     }
 }

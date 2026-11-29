@@ -1,4 +1,5 @@
 import SwiftUI
+import ImageIO
 import UIKit
 
 // MARK: - Root
@@ -1400,7 +1401,7 @@ struct NotePhotoThumbnail: View {
 
     var body: some View {
         Group {
-            if let img = image {
+            if let img = image ?? NotePhotoCache.shared.cached(urlString, maxPixel: maxPixel) {
                 Image(uiImage: img)
                     .resizable()
                     .aspectRatio(contentMode: contentMode)
@@ -1414,18 +1415,87 @@ struct NotePhotoThumbnail: View {
             }
         }
         .task(id: urlString) {
-            image = await loadImage(from: urlString)
+            image = await NotePhotoCache.shared.image(for: urlString, maxPixel: maxPixel)
         }
     }
 
-    private func loadImage(from urlString: String) async -> UIImage? {
+    /// Small fixed-size thumbnails (list rows, chat bubbles) decode to a small bitmap; the large Edit Note photo keeps more detail.
+    private var maxPixel: Int {
+        let points = max(width ?? 0, height)
+        return points <= 200 ? Int(points * 3) : 1600
+    }
+}
+
+/// Note photos loaded from the backend proxy (`GET /api/notes/{id}/photo`), decoded once per size and
+/// kept in memory, so list rows scroll without re-downloading or re-decoding. Concurrent requests for
+/// the same photo share one download.
+@MainActor
+final class NotePhotoCache {
+    static let shared = NotePhotoCache()
+
+    private let images = NSCache<NSString, UIImage>()
+    private let data = NSCache<NSString, NSData>()
+    private var inFlight: [String: Task<Data?, Never>] = [:]
+
+    private init() {
+        images.countLimit = 200
+        data.totalCostLimit = 40 * 1024 * 1024
+    }
+
+    func cached(_ urlString: String, maxPixel: Int) -> UIImage? {
+        images.object(forKey: Self.key(urlString, maxPixel))
+    }
+
+    func image(for urlString: String, maxPixel: Int) async -> UIImage? {
+        let key = Self.key(urlString, maxPixel)
+        if let hit = images.object(forKey: key) { return hit }
+        guard let bytes = await bytes(for: urlString),
+              let decoded = Self.downsample(bytes, maxPixel: maxPixel) else { return nil }
+        images.setObject(decoded, forKey: key)
+        return decoded
+    }
+
+    /// Show a photo the user just took without waiting for the round trip to the backend.
+    func store(_ jpeg: Data, for urlString: String) {
+        data.setObject(jpeg as NSData, forKey: urlString as NSString, cost: jpeg.count)
+    }
+
+    private func bytes(for urlString: String) async -> Data? {
+        if let hit = data.object(forKey: urlString as NSString) { return hit as Data }
+        if let running = inFlight[urlString] { return await running.value }
+        let task = Task<Data?, Never> { await Self.download(urlString) }
+        inFlight[urlString] = task
+        let result = await task.value
+        inFlight[urlString] = nil
+        if let result { data.setObject(result as NSData, forKey: urlString as NSString, cost: result.count) }
+        return result
+    }
+
+    private static func key(_ urlString: String, _ maxPixel: Int) -> NSString {
+        "\(maxPixel)|\(urlString)" as NSString
+    }
+
+    private static func downsample(_ bytes: Data, maxPixel: Int) -> UIImage? {
+        let sourceOptions = [kCGImageSourceShouldCache: false] as CFDictionary
+        guard let source = CGImageSourceCreateWithData(bytes as CFData, sourceOptions) else { return nil }
+        let options = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixel,
+        ] as CFDictionary
+        guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else { return nil }
+        return UIImage(cgImage: cg)
+    }
+
+    private nonisolated static func download(_ urlString: String) async -> Data? {
         let base = GlucoseMonitorAPI.effectiveBackendBaseURL()
         let isBackendRelative = !(urlString.hasPrefix("http://") || urlString.hasPrefix("https://"))
         let fullURL = isBackendRelative
             ? base + (urlString.hasPrefix("/") ? urlString : "/\(urlString)")
             : urlString
         guard let url = URL(string: fullURL) else {
-            print("[NotePhotoThumbnail] invalid URL: \(fullURL)")
+            print("[NotePhotoCache] invalid URL: \(fullURL)")
             return nil
         }
         var request = URLRequest(url: url)
@@ -1435,16 +1505,12 @@ struct NotePhotoThumbnail: View {
         do {
             let (data, response) = try await URLSession.shared.data(for: request)
             if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
-                print("[NotePhotoThumbnail] HTTP \(http.statusCode) loading \(url)")
+                print("[NotePhotoCache] HTTP \(http.statusCode) loading \(url)")
                 return nil
             }
-            if let image = UIImage(data: data) {
-                return image
-            }
-            print("[NotePhotoThumbnail] could not decode image data (\(data.count) bytes) from \(url)")
-            return nil
+            return data
         } catch {
-            print("[NotePhotoThumbnail] failed to load \(url): \(error)")
+            print("[NotePhotoCache] failed to load \(url): \(error)")
             return nil
         }
     }

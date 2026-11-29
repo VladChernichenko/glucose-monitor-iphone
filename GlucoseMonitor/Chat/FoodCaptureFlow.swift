@@ -1,5 +1,4 @@
 import AVFoundation
-import Photos
 import SwiftUI
 import UIKit
 
@@ -92,27 +91,13 @@ struct CameraPickerView: UIViewControllerRepresentable {
                 parent.isPresented = false
                 return
             }
-            if parent.sourceType == .camera {
-                MealPhotoLibrary.save(image)
-            }
+            // The photo goes to the backend only (object storage), never into the photo library.
             parent.onCapture(image)
             parent.isPresented = false
         }
 
         func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
             parent.isPresented = false
-        }
-    }
-}
-
-/// Writes a camera meal photo into the user's photo library. A picture chosen from the library is already there.
-enum MealPhotoLibrary {
-    static func save(_ image: UIImage) {
-        PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
-            guard status == .authorized else { return }
-            PHPhotoLibrary.shared().performChanges {
-                PHAssetChangeRequest.creationRequestForAsset(from: image)
-            }
         }
     }
 }

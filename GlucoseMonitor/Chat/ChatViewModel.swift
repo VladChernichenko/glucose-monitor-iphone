@@ -5,6 +5,8 @@ import UIKit
 @MainActor
 final class ChatViewModel: ObservableObject {
     @Published private(set) var items: [ChatItem] = []
+    /// Photos the user sent in this session, by local item id: shown in the bubble right after sending.
+    @Published private(set) var sentPhotos: [String: UIImage] = [:]
     /// Id of the message that was on top before an older page was prepended; the view scrolls back to it.
     @Published private(set) var scrollAnchorId: String?
     @Published private(set) var isSending = false
@@ -234,7 +236,9 @@ final class ChatViewModel: ObservableObject {
         defer { isSending = false }
 
         let sentAt = now()
-        items.append(ChatItem(id: "local-\(UUID().uuidString)", createdAt: sentAt,
+        let userItemId = "local-\(UUID().uuidString)"
+        if let photoJPEG, let image = UIImage(data: photoJPEG) { sentPhotos[userItemId] = image }
+        items.append(ChatItem(id: userItemId, createdAt: sentAt,
                               kind: .user(text: trimmed, hasPhoto: photoJPEG != nil)))
         let replyId = "local-\(UUID().uuidString)"
         items.append(ChatItem(id: replyId, createdAt: sentAt, kind: .assistant(text: "")))
