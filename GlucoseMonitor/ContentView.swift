@@ -791,7 +791,7 @@ struct DashboardView: View {
                 ProgressView("Loading...")
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 20)
-            } else if let r = appState.currentReading, let v = r.value {
+            } else if appState.currentGlucoseSource?.isManual != true, let r = appState.currentReading, let v = r.value {
                 let displayUnit = appState.preferredGlucoseUnit
                 let displayValue = convertGlucose(v, from: r.unit, to: displayUnit)
                 VStack(alignment: .leading, spacing: 10) {
@@ -870,14 +870,15 @@ struct DashboardView: View {
                         .background(Capsule().fill(Color.green.opacity(0.12)))
                     }
                 }
-            } else if let manual = appState.latestManualGlucose {
-                let effectiveCurrent = appState.effectiveManualGlucoseMmol ?? manual.value
+            } else if appState.currentGlucoseSource?.isManual == true, let manual = appState.latestManualGlucose {
+                // Sensor silent: the glucometer value the user logged is "now" (approximate, no trend).
+                let displayUnit = appState.preferredGlucoseUnit
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .top, spacing: 14) {
                         VStack(alignment: .leading, spacing: 8) {
                             glucosePredictionHeadline(
-                                current: effectiveCurrent,
-                                unit: "mmol/L",
+                                current: convertGlucose(manual.value, from: "mmol/L", to: displayUnit),
+                                unit: displayUnit,
                                 calc: calc,
                                 expanded: showExtendedForecast
                             )
@@ -888,7 +889,7 @@ struct DashboardView: View {
                                 guard calc?.predictionPath?.isEmpty == false else { return }
                                 withAnimation(.easeInOut(duration: 0.2)) { showExtendedForecast.toggle() }
                             }
-                            (Text("Updated ") + Text(manual.timestamp, style: .relative) + Text(" ago"))
+                            (Text("Manual · ") + Text(manual.timestamp, style: .relative) + Text(" ago"))
                                 .font(.caption)
                                 .foregroundStyle(.tertiary)
                         }
@@ -1099,13 +1100,13 @@ struct DashboardView: View {
         return VStack(alignment: .leading, spacing: 8) {
             Text(is8h ? "Forecast (4h / 8h)" : "Forecast (4h)")
                 .font(.headline)
-            if let rise = appState.calculations?.lateProteinRise, !appState.libreDataStale {
+            if let rise = appState.calculations?.lateProteinRise, !appState.forecastHiddenForStaleData {
                 lateProteinRiseBanner(rise)
             }
             GlucoseHistoryChart(
                 history: appState.glucoseHistory,
-                // Stale LibreLinkUp data: no forecast curve built on an old reading.
-                prediction: appState.libreDataStale ? [] : appState.predictionChartPoints(),
+                // Stale LibreLinkUp data: no forecast curve built on an old reading (a glucometer value lifts this).
+                prediction: appState.forecastHiddenForStaleData ? [] : appState.predictionChartPoints(),
                 notes: appState.notes,
                 window: window,
                 currentGlucose: appState.currentGlucoseMmolForAPI(),

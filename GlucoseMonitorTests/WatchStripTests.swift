@@ -263,6 +263,28 @@ final class WatchStripTests: XCTestCase {
         XCTAssertNil(a.visibleWatchStrip)
     }
 
+    /// Sensor down (stale, last reading an hour old) and a newer glucometer value logged: the forecast is
+    /// built from that value, so the stale-sensor flag must not hide the strip or the forecast.
+    func testWatchStripShownForManualSourceDespiteStaleLibre() throws {
+        let a = try app()
+        a.libreDataStale = true
+        a.currentReading = GlucoseMonitorAPI.LibreGlucoseCurrent(
+            timestamp: Date().addingTimeInterval(-3600), value: 7.0, trend: nil, trendArrow: nil,
+            status: nil, unit: "mmol/L")
+        a.notes = [BackendAPI.GlucoseNote(
+            id: UUID().uuidString, timestamp: Date().addingTimeInterval(-300),
+            carbs: 0, insulin: 0, meal: "", comment: nil, glucoseValue: 9.0,
+            absorptionMode: nil, nutritionProfile: nil, photoUrl: nil)]
+        XCTAssertFalse(a.forecastHiddenForStaleData)
+        XCTAssertNotNil(a.visibleWatchStrip)
+    }
+
+    func testForecastHiddenWhenLibreStaleWithoutGlucometerValue() throws {
+        let a = try app()
+        a.libreDataStale = true
+        XCTAssertTrue(a.forecastHiddenForStaleData)
+    }
+
     // MARK: - Stale readings: why, and what the banner says
 
     private func status(_ json: String) throws -> BackendAPI.LibreUpstreamStatus {
