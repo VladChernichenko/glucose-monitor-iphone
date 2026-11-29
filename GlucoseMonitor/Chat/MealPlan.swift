@@ -122,6 +122,8 @@ extension BackendAPI {
         var supersededAt: Date?
         /// Set by the backend once every note this plan logged was deleted (dashboard Del, Notes tab, chat Remove).
         var notesDeleted: Bool?
+        /// Set by the backend when the plan's meal note was deleted while its dose stays logged.
+        var mealDeleted: Bool?
         /// The history banner (Task 22), absent when none was built. A malformed one is dropped, not the card.
         var bannerBox: LossyHistoryBanner?
 
@@ -134,13 +136,14 @@ extension BackendAPI {
             case userMessageId, language, state, description, plannedAt, meal, items, plan, doseValidUntil, tookAt
             case doseUnits, pauseMinutes, eatAt, overdueAt, doseNoteId, doseSource, advisedDoseUnits, eatenAt
             case mealNoteId, eatenMeal, skippedAt, supersededBy, supersededByNoteId, supersededAt, notesDeleted
+            case mealDeleted
             case bannerBox = "banner"
         }
 
         var phase: MealPlanPhase? { MealPlanPhase(rawValue: state) }
 
-        /// Not eating, or everything it logged was deleted: its explanation is shown struck through.
-        var isVoid: Bool { phase == .skipped || notesDeleted == true }
+        /// Not eating, or its meal (or everything it logged) was deleted: its explanation is shown struck through.
+        var isVoid: Bool { phase == .skipped || notesDeleted == true || mealDeleted == true }
     }
 
     struct MealPlanActionResult: Decodable, Equatable {

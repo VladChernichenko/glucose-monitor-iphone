@@ -301,9 +301,22 @@ struct MealPlanCardView: View {
         if let m { text += " (fat \(fmt(m.fat)), protein \(fmt(m.protein)), fiber \(fmt(m.fiber)))" }
         if let at = p.eatenAt { text += " at \(ChatFormatting.clock(at))" }
         if let dose = p.doseUnits { text += " \u{00B7} \(MealPlanRules.doseText(dose))" }
-        return Label(text, systemImage: "checkmark.circle.fill")
-            .font(.subheadline)
-            .foregroundStyle(.primary)
+        return VStack(alignment: .leading, spacing: 4) {
+            if p.isVoid {
+                // The logged notes were deleted: keep the line as history, not as a live log.
+                Label { Text(text).strikethrough() } icon: { Image(systemName: "xmark.circle") }
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                Text(p.notesDeleted == true || p.doseUnits == nil
+                     ? "Deleted \u{2014} nothing logged" : "Meal deleted \u{2014} the dose stays logged")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                Label(text, systemImage: "checkmark.circle.fill")
+                    .font(.subheadline)
+                    .foregroundStyle(.primary)
+            }
+        }
     }
 
     private var skippedSection: some View {

@@ -371,6 +371,12 @@ final class MealPlanCardTests: XCTestCase {
         XCTAssertEqual(ChatViewModel.struckExplanationIds(items), ["a1-text"])
     }
 
+    func testPlanWithDeletedMealNoteInHistoryStrikesItsExplanation() throws {
+        let items = ChatViewModel.items(fromNewestFirst: try historyRows(
+            state: "EATEN", extra: tookExtra + #","mealNoteId":"n2","mealDeleted":true"#))
+        XCTAssertEqual(ChatViewModel.struckExplanationIds(items), ["a1-text"])
+    }
+
     func testNotEatingStrikesTheStreamedExplanation() async throws {
         let fake = ChatViewModelTests.FakeAssistantService()
         let vm = makeVM(fake, now: local("2026-10-31T12:00:00"))
