@@ -31,33 +31,41 @@ struct ChatMessageRow: View {
             HStack {
                 Spacer(minLength: 48)
                 VStack(alignment: .trailing, spacing: 4) {
+                    // The photo stands on its own, without the blue bubble around it.
                     if let sentPhoto {
                         Button { showFullPhoto = true } label: {
                             Image(uiImage: sentPhoto)
                                 .resizable()
                                 .scaledToFill()
                                 .frame(width: 160, height: 120)
-                                .clipShape(RoundedRectangle(cornerRadius: 10))
+                                .clipShape(RoundedRectangle(cornerRadius: 16))
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Sent photo")
                     } else if hasPhoto, let url = Self.photoURL(item.id) {
                         Button { showFullPhoto = true } label: {
                             NotePhotoThumbnail(urlString: url, width: 160, height: 120)
+                                .clipShape(RoundedRectangle(cornerRadius: 16))
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Sent photo")
-                    } else if hasPhoto {
-                        Label("Photo", systemImage: "photo")
-                            .font(.caption)
-                            .foregroundStyle(.white.opacity(0.9))
                     }
-                    if !text.isEmpty { Text(text) }
+                    let photoLabel = hasPhoto && sentPhoto == nil && Self.photoURL(item.id) == nil
+                    if !text.isEmpty || photoLabel {
+                        VStack(alignment: .trailing, spacing: 4) {
+                            if photoLabel {
+                                Label("Photo", systemImage: "photo")
+                                    .font(.caption)
+                                    .foregroundStyle(.white.opacity(0.9))
+                            }
+                            if !text.isEmpty { Text(text) }
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .foregroundStyle(.white)
+                        .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 16))
+                    }
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .foregroundStyle(.white)
-                .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 16))
             }
             .fullScreenCover(isPresented: $showFullPhoto) {
                 FullScreenPhotoView(image: sentPhoto, urlString: Self.photoURL(item.id))
