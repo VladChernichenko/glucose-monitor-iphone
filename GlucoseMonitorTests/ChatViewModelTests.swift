@@ -30,8 +30,16 @@ final class ChatViewModelTests: XCTestCase {
             if let sendError { throw sendError }
         }
 
+        /// The page "on device"; `beforeFetch` runs as each history request starts.
+        var cached: [BackendAPI.ChatMessageDTO]?
+        var beforeFetch: (() -> Void)?
+        var historyError: Error?
+        func cachedHistory() -> [BackendAPI.ChatMessageDTO]? { cached }
+
         func fetchHistory(before: Date?, limit: Int) async throws -> [BackendAPI.ChatMessageDTO] {
             historyRequests.append((before, limit))
+            beforeFetch?()
+            if let historyError { throw historyError }
             return pages.isEmpty ? [] : pages.removeFirst()
         }
 
@@ -189,6 +197,49 @@ final class ChatViewModelTests: XCTestCase {
         XCTAssertNil(fake.historyRequests.first?.before)
         XCTAssertEqual(fake.historyRequests.first?.limit, 3)
         XCTAssertTrue(vm.hasMoreHistory)
+    }
+
+    func testCachedHistoryShowsBeforeTheServerPageThenIsReplaced() async {
+        let fake = FakeAssistantService()
+        fake.cached = [row("m2", 200), row("gone", 150), row("m1", 100)]
+        fake.pages = [[row("m3", 300), row("m2", 200), row("m1", 100)]]
+        let vm = makeVM(fake)
+        var shownWhileLoading: [String] = []
+        fake.beforeFetch = { shownWhileLoading = vm.items.map(\.id) }
+
+        await vm.loadInitial()
+
+        XCTAssertEqual(shownWhileLoading, ["m1", "gone", "m2"], "the cached page shows before the network answers")
+        XCTAssertEqual(vm.items.map(\.id), ["m1", "m2", "m3"], "the server page replaces the cached copy")
+        XCTAssertTrue(vm.historyLoaded)
+    }
+
+    func testCachedHistoryStaysWhenTheServerIsUnreachable() async {
+        let fake = FakeAssistantService()
+        fake.cached = [row("m2", 200), row("m1", 100)]
+        fake.historyError = URLError(.notConnectedToInternet)
+        let vm = makeVM(fake)
+
+        await vm.loadInitial()
+
+        XCTAssertEqual(vm.items.map(\.id), ["m1", "m2"])
+        XCTAssertFalse(vm.historyLoaded, "the next appearance retries the server")
+    }
+
+    func testDefaultPageIsTheLast30Messages() async {
+        let fake = FakeAssistantService()
+        let vm = ChatViewModel(service: fake)
+        await vm.loadInitial()
+        XCTAssertEqual(fake.historyRequests.first?.limit, 30)
+    }
+
+    func testHistoryCacheRoundTripsTheRawPageAndClears() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("chat-cache-\(UUID().uuidString).json")
+        let json = #"[{"id":"m1","createdAt":"2026-10-31T11:00:00Z","role":"USER","text":"hi","intent":null,"hasPhoto":false,"noteIds":[]}]"#
+        ChatHistoryCache.save(Data(json.utf8), to: url)
+        XCTAssertEqual(ChatHistoryCache.load(from: url)?.map(\.id), ["m1"])
+        ChatHistoryCache.clear(at: url)
+        XCTAssertNil(ChatHistoryCache.load(from: url))
     }
 
     func testLoadOlderPrependsAndKeepsAnchor() async {

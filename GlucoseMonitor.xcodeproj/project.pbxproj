@@ -101,6 +101,7 @@
 		518000000000000000000001 /* SiriGlucoseAnswerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 517000000000000000000001 /* SiriGlucoseAnswerTests.swift */; };
 		700000000000000000000D99 /* NoteDisplayTitleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000D99 /* NoteDisplayTitleTests.swift */; };
 		700000000000000000000D14 /* MealPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000D14 /* MealPlan.swift */; };
+		700000000000000000000DC1 /* ChatHistoryCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000DC1 /* ChatHistoryCache.swift */; };
 		700000000000000000000D15 /* MealPlanCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000D15 /* MealPlanCardView.swift */; };
 		700000000000000000000D30 /* EpisodeCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000D30 /* EpisodeCardView.swift */; };
 		700000000000000000000D90 /* CitationChipsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000D90 /* CitationChipsView.swift */; };
@@ -309,6 +310,7 @@
 		517000000000000000000001 /* SiriGlucoseAnswerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiriGlucoseAnswerTests.swift; sourceTree = "<group>"; };
 		600000000000000000000D99 /* NoteDisplayTitleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteDisplayTitleTests.swift; sourceTree = "<group>"; };
 		600000000000000000000D14 /* MealPlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MealPlan.swift; sourceTree = "<group>"; };
+		600000000000000000000DC1 /* ChatHistoryCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatHistoryCache.swift; sourceTree = "<group>"; };
 		600000000000000000000D15 /* MealPlanCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MealPlanCardView.swift; sourceTree = "<group>"; };
 		600000000000000000000D30 /* EpisodeCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EpisodeCardView.swift; sourceTree = "<group>"; };
 		600000000000000000000D90 /* CitationChipsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CitationChipsView.swift; sourceTree = "<group>"; };
@@ -453,6 +455,7 @@
 				600000000000000000000D02 /* ChatViewModel.swift */,
 				600000000000000000000D03 /* ChatMessageViews.swift */,
 				600000000000000000000D14 /* MealPlan.swift */,
+				600000000000000000000DC1 /* ChatHistoryCache.swift */,
 				600000000000000000000D15 /* MealPlanCardView.swift */,
 				600000000000000000000E02 /* HistoryBannerView.swift */,
 				600000000000000000000E01 /* HistoryBanner.swift */,
@@ -813,6 +816,7 @@
 				700000000000000000000D02 /* ChatViewModel.swift in Sources */,
 				700000000000000000000D03 /* ChatMessageViews.swift in Sources */,
 				700000000000000000000D14 /* MealPlan.swift in Sources */,
+				700000000000000000000DC1 /* ChatHistoryCache.swift in Sources */,
 				700000000000000000000D15 /* MealPlanCardView.swift in Sources */,
 				700000000000000000000E02 /* HistoryBannerView.swift in Sources */,
 				700000000000000000000E01 /* HistoryBanner.swift in Sources */,

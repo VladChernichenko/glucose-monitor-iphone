@@ -41,8 +41,10 @@ final class ChatViewModel: ObservableObject {
     private let pageSize: Int
     private let now: () -> Date
     private let timeZone: TimeZone
+    /// Ids of items shown from the on-device cache until the server's page replaces them.
+    private var cachedItemIds: Set<String> = []
 
-    init(service: AssistantChatService = BackendAssistantService(), pageSize: Int = 50,
+    init(service: AssistantChatService = BackendAssistantService(), pageSize: Int = 30,
          now: @escaping () -> Date = Date.init, timeZone: TimeZone = .current) {
         self.service = service
         self.pageSize = pageSize
@@ -139,8 +141,15 @@ final class ChatViewModel: ObservableObject {
 
     // MARK: History
 
+    /// The first open shows the page cached on device at once, then the server's newest page replaces it.
+    /// The hit-rate pill loads alongside, not before.
     func loadInitial() async {
-        await loadHitRate()
+        async let hitRateLoaded: Void = loadHitRate()
+        if !historyLoaded, cachedItemIds.isEmpty, let cached = service.cachedHistory(), !cached.isEmpty {
+            let shown = Self.items(fromNewestFirst: cached).filter { item in !items.contains { $0.id == item.id } }
+            cachedItemIds = Set(shown.map(\.id))
+            items = shown + items
+        }
         do {
             let page = try await service.fetchHistory(before: nil, limit: pageSize)
             if historyLoaded {
@@ -148,14 +157,19 @@ final class ChatViewModel: ObservableObject {
                 appendNoteCaptions(mapped)
                 dropDeletedPhotos(mapped)
             } else {
-                let fresh = Self.items(fromNewestFirst: page).filter { item in !items.contains { $0.id == item.id } }
-                items = fresh + items
+                let fresh = Self.items(fromNewestFirst: page)
+                let freshIds = Set(fresh.map(\.id))
+                // Keep only what this session added (a message sent while loading), not the cached copy.
+                let added = items.filter { !cachedItemIds.contains($0.id) && !freshIds.contains($0.id) }
+                items = fresh + added
+                cachedItemIds = []
                 hasMoreHistory = page.count >= pageSize
                 historyLoaded = true
             }
         } catch {
-            // Leave history empty; the input still works and the next appearance retries.
+            // Keep the cached copy (or nothing); the input still works and the next appearance retries.
         }
+        await hitRateLoaded
     }
 
     func loadOlder() async {

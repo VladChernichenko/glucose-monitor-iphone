@@ -11,6 +11,8 @@ protocol AssistantChatService {
                      onEvent: @MainActor @escaping (BackendAPI.AssistantEvent) -> Void) async throws
     /// Rows strictly older than `before` (nil = newest), newest first.
     func fetchHistory(before: Date?, limit: Int) async throws -> [BackendAPI.ChatMessageDTO]
+    /// The newest page saved on device by the last newest-page fetch, newest first; nil when none.
+    func cachedHistory() -> [BackendAPI.ChatMessageDTO]?
     func undo(messageId: String) async throws -> BackendAPI.AssistantUndoResult
     /// How often the frozen twin forecasts were within tolerance of the CGM.
     func fetchHitRate() async throws -> BackendAPI.AssistantHitRate
@@ -27,6 +29,8 @@ protocol AssistantChatService {
 }
 
 extension AssistantChatService {
+    func cachedHistory() -> [BackendAPI.ChatMessageDTO]? { nil }
+
     func confirmRemoval(messageId: String) async throws -> BackendAPI.NoteRemovalResult {
         throw URLError(.unsupportedURL)
     }
@@ -54,7 +58,14 @@ struct BackendAssistantService: AssistantChatService {
     }
 
     func fetchHistory(before: Date?, limit: Int) async throws -> [BackendAPI.ChatMessageDTO] {
-        try await BackendAPI.fetchAssistantHistory(before: before, limit: limit)
+        let data = try await BackendAPI.fetchAssistantHistoryData(before: before, limit: limit)
+        let rows = try GlucoseMonitorAPI.jsonDecoder().decode([BackendAPI.ChatMessageDTO].self, from: data)
+        if before == nil { ChatHistoryCache.save(data) }
+        return rows
+    }
+
+    func cachedHistory() -> [BackendAPI.ChatMessageDTO]? {
+        ChatHistoryCache.load()
     }
 
     func undo(messageId: String) async throws -> BackendAPI.AssistantUndoResult {
@@ -475,6 +486,12 @@ extension BackendAPI {
     }
 
     static func fetchAssistantHistory(before: Date?, limit: Int) async throws -> [ChatMessageDTO] {
+        try GlucoseMonitorAPI.jsonDecoder().decode([ChatMessageDTO].self,
+                                                   from: try await fetchAssistantHistoryData(before: before, limit: limit))
+    }
+
+    /// The raw history page body, so the newest page can be cached on device as sent.
+    static func fetchAssistantHistoryData(before: Date?, limit: Int) async throws -> Data {
         // The chat loads history on its own; a flaky connection there must not sign the user out.
         try await performWithRefresh {
             var path = "/api/assistant/messages?limit=\(limit)"
@@ -486,7 +503,7 @@ extension BackendAPI {
             let req = try authorizedRequest(path: path)
             let (data, resp) = try await URLSession.shared.data(for: req)
             try checkStatus(resp, data: data)
-            return try GlucoseMonitorAPI.jsonDecoder().decode([ChatMessageDTO].self, from: data)
+            return data
         }
     }
 
