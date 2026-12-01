@@ -16,7 +16,18 @@ enum GlycemicEventCopy {
         let magnitude = GlucoseUnit.fromMmol(abs(event.meanResidualMmol), displayUnit: displayUnit)
         let value = displayUnit == "mg/dL" ? String(format: "%.0f", magnitude) : String(format: "%.1f", magnitude)
         let minutes = Int((event.windowEnd.timeIntervalSince(event.onsetAt) / 60).rounded())
-        return "\(value) \(displayUnit) \(event.isRise ? "above" : "below") the forecast for \(minutes) min"
+        var text = "\(value) \(displayUnit) \(event.isRise ? "above" : "below") the forecast for \(minutes) min"
+        if let expected = event.expectedMmol, let actual = event.actualMmol {
+            let shown: (Double) -> String = { mmol in
+                let v = GlucoseUnit.fromMmol(mmol, displayUnit: displayUnit)
+                return displayUnit == "mg/dL" ? String(format: "%.0f", v) : String(format: "%.1f", v)
+            }
+            text += " (expected \(shown(expected)), sensor \(shown(actual)))"
+        }
+        if let units = event.insulinUnits, let carbs = event.carbsGrams {
+            text += ". The forecast counted \(ChatFormatting.backendNumber(units)) U and \(ChatFormatting.backendNumber(carbs)) g logged"
+        }
+        return text
     }
 }
 

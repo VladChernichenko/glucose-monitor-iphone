@@ -26,6 +26,11 @@ extension BackendAPI {
         let linkedEventId: String?
         let meanResidualMmol: Double
         let promptOptions: [String]
+        /// What was compared: forecast vs sensor, and the logged doses and carbs the forecast counted.
+        var expectedMmol: Double? = nil
+        var actualMmol: Double? = nil
+        var insulinUnits: Double? = nil
+        var carbsGrams: Double? = nil
 
         var isProvisional: Bool { phase == "PROVISIONAL" }
         var isRise: Bool { direction == "RISE" }
