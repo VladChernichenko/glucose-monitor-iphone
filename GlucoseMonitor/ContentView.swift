@@ -85,7 +85,7 @@ struct ContentView: View {
                 appState.pendingSiteNote = nil
             }
         }
-        .sheet(item: $siteNote) { note in
+        .sheet(item: $siteNote, onDismiss: { appState.siteStepDoneTick += 1 }) { note in
             InjectionSitePickerSheet(note: note)
                 .environmentObject(appState)
                 .presentationDetents([.large])

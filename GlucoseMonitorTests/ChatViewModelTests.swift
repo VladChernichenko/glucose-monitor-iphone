@@ -290,6 +290,22 @@ final class ChatViewModelTests: XCTestCase {
 
     // MARK: - Sending
 
+    func testFollowUpWaitsForTheInjectionSiteStep() async {
+        let fake = FakeAssistantService()
+        fake.scriptedEvents = [
+            .logged(BackendAPI.AssistantLogged(noteIds: ["n1"], summary: "Logged 2 U.", iob: 2, forecastMin: 3.5,
+                                               followUp: "ASK_PURPOSE")),
+            .done(BackendAPI.AssistantDone(userMessageId: "u1", assistantMessageId: "a1", intent: "quick_log")),
+        ]
+        let vm = makeVM(fake)
+        vm.onDoseLogged = { _ in }
+        await vm.send(text: "2u", photoJPEG: nil)
+
+        XCTAssertEqual(vm.heldFollowUpIds, [vm.items[1].id])
+        vm.revealFollowUps()
+        XCTAssertTrue(vm.heldFollowUpIds.isEmpty)
+    }
+
     func testDoseFollowUpQuestion() {
         func question(_ followUp: String?, _ purpose: String?, undone: Bool = false) -> ChatLoggedEntry.Question? {
             ChatLoggedEntry(summary: "", forecastMin: nil, undoMessageId: nil, undone: undone,
@@ -299,6 +315,7 @@ final class ChatViewModelTests: XCTestCase {
         XCTAssertEqual(question("ASK_PURPOSE", "MEAL"), .meal)
         XCTAssertEqual(question("ASK_PURPOSE", "CORRECTION"), .correctionSaved)
         XCTAssertEqual(question("ASK_MEAL", nil), .meal)
+        XCTAssertEqual(question("CORRECTION", nil), .correctionSaved)
         XCTAssertNil(question(nil, nil))
         XCTAssertNil(question("ASK_MEAL", nil, undone: true))
         let line = #"{"type":"logged","noteIds":["n1"],"summary":"Logged 3 U.","iob":3,"followUp":"ASK_PURPOSE"}"#

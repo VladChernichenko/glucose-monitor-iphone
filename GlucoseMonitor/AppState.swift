@@ -51,6 +51,8 @@ final class AppState: ObservableObject {
     @Published var openHypoEvent: BackendAPI.HypoEvent?
     /// A just-logged insulin dose whose injection site to ask about (spec F7); drives the site picker.
     @Published var pendingSiteNote: BackendAPI.GlucoseNote?
+    /// Bumped when the injection-site step after a dose is over (picker closed, or nothing to ask).
+    @Published var siteStepDoneTick = 0
     /// Glycemic events for the chart's recent range (see `AppState+Glycemic.swift`).
     @Published var glycemicEvents: [BackendAPI.GlycemicEvent] = []
     /// The one event the server wants to ask about now.
@@ -587,6 +589,8 @@ final class AppState: ObservableObject {
         if !noteIds.isEmpty, let dose = notes.first(where: { noteIds.contains($0.id) && $0.insulin > 0 }) {
             askForInjectionSite(dose)
         }
+        // The chat holds its question while the picker is up; release it now if none is coming.
+        if !noteIds.isEmpty, pendingSiteNote == nil { siteStepDoneTick += 1 }
         await refreshCalculations()
     }
 

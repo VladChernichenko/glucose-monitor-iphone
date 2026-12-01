@@ -220,8 +220,8 @@ struct DoseFollowUpRow: View {
                 Text(text)
                 switch question {
                 case .purpose:
-                    buttons("Part of a meal", { actions.onPurpose("MEAL") },
-                            "Just a correction", { actions.onPurpose("CORRECTION") })
+                    buttons("Pre-bolus", { actions.onPurpose("MEAL") },
+                            "Correction", { actions.onPurpose("CORRECTION") })
                 case .meal:
                     buttons("Take photo", actions.onTakePhoto, "Write", actions.onWrite)
                 case .correctionSaved:
@@ -237,7 +237,7 @@ struct DoseFollowUpRow: View {
 
     private var text: String {
         switch question {
-        case .purpose: return "Is this insulin part of a meal plan, or just a correction?"
+        case .purpose: return "This dose may take you below target. Is it a pre-bolus or a correction?"
         case .meal: return "Let's plan the meal. Take a photo or write what you're going to eat."
         case .correctionSaved: return "Saved as a correction."
         }

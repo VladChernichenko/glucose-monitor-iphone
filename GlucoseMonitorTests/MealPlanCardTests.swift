@@ -537,6 +537,21 @@ final class MealPlanCardTests: XCTestCase {
         XCTAssertEqual(planCard(vm)?.payload.phase, .skipped)
     }
 
+    func testSkipDropsTheSentPhoto() async throws {
+        let fake = ChatViewModelTests.FakeAssistantService()
+        let vm = makeVM(fake, now: local("2026-10-31T12:02:00"))
+        fake.scriptedEvents = [.plan(messageId: "a1", plan: try decodePlan(planJSON), plannedAt: nil, doseValidUntil: nil),
+                               .done(.init(userMessageId: "u1", assistantMessageId: "a1", intent: "meal_plan"))]
+        await vm.send(text: "", photoJPEG: Data([1]))
+        fake.planResult = .success(try actionResult("SKIPPED", extra: #","skippedAt":"2026-10-31T12:02:00""#))
+
+        await vm.skipPlan(messageId: "a1")
+
+        XCTAssertTrue(vm.items.contains { $0.kind == .user(text: "", hasPhoto: false) })
+        XCTAssertTrue(vm.sentPhotos.isEmpty)
+        XCTAssertFalse(vm.bubbles.contains { if case .user = $0.kind { true } else { false } })
+    }
+
     func testReplanSendsPrepareMessage() async throws {
         let fake = ChatViewModelTests.FakeAssistantService()
         let vm = makeVM(fake, now: local("2026-10-31T12:02:00"))

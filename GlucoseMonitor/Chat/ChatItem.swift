@@ -14,12 +14,12 @@ struct ChatLoggedEntry: Equatable {
 
     enum Question: Equatable { case purpose, meal, correctionSaved }
 
-    /// What to show under the log; an undone log asks nothing.
+    /// What to show under the log; an undone log shows nothing.
     var question: Question? {
         if undone { return nil }
         switch (followUp, purpose) {
         case ("ASK_MEAL", _), ("ASK_PURPOSE", "MEAL"): return .meal
-        case ("ASK_PURPOSE", "CORRECTION"): return .correctionSaved
+        case ("ASK_PURPOSE", "CORRECTION"), ("CORRECTION", _): return .correctionSaved
         case ("ASK_PURPOSE", nil): return .purpose
         default: return nil
         }

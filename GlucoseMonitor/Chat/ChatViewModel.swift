@@ -28,6 +28,8 @@ final class ChatViewModel: ObservableObject {
     @Published private(set) var busySickIds: Set<String> = []
     /// Units-only logs with a "meal or correction" answer in flight.
     @Published private(set) var busyPurposeIds: Set<String> = []
+    /// Logged rows whose question waits for the injection-site step to finish.
+    @Published private(set) var heldFollowUpIds: Set<String> = []
     /// Removal cards with a Remove in flight; their buttons are disabled (double-tap protection).
     @Published private(set) var busyRemovalIds: Set<String> = []
 
@@ -322,6 +324,7 @@ final class ChatViewModel: ObservableObject {
             items[i].kind = .logged(ChatLoggedEntry(summary: logged.summary, forecastMin: logged.forecastMin,
                                                     undoMessageId: nil, undone: false,
                                                     followUp: logged.followUp))
+            if logged.followUp != nil, onDoseLogged != nil { heldFollowUpIds.insert(replyId) }
             notesWritten(logged.noteIds)
         case .done(let done):
             flushHeldReply(replyId)
@@ -438,6 +441,10 @@ final class ChatViewModel: ObservableObject {
     }
 
     // MARK: Dose purpose
+
+    func revealFollowUps() {
+        heldFollowUpIds.removeAll()
+    }
 
     /// "For a meal" / "Just a correction" under a units-only log. The dose is already saved.
     func setDosePurpose(itemId: String, purpose: String) async {
@@ -734,6 +741,15 @@ final class ChatViewModel: ObservableObject {
         guard let i = index(of: messageId), case .mealPlan(var card) = items[i].kind, payload.plan != nil else { return }
         card.payload = payload
         items[i].kind = .mealPlan(card)
+        if payload.phase == .skipped { dropPhoto(before: i) }
+    }
+
+    /// Not eating deletes the meal photo on the server; the bubble this session sent must lose it too.
+    private func dropPhoto(before planIndex: Int) {
+        guard let j = items[..<planIndex].lastIndex(where: { if case .user = $0.kind { true } else { false } }),
+              case .user(let text, true) = items[j].kind else { return }
+        items[j].kind = .user(text: text, hasPhoto: false)
+        sentPhotos[items[j].id] = nil
     }
 
     private func index(of id: String) -> Int? { items.firstIndex { $0.id == id } }

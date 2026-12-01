@@ -56,6 +56,7 @@ struct ChatOverlayView: View {
             NavigationStack { TwinForecastView() }
                 .environmentObject(appState)
         }
+        .onChange(of: appState.siteStepDoneTick) { _ in model.revealFollowUps() }
         .onChange(of: appState.visibleGlycemicPrompt) { _ in syncPrompt() }
         .onChange(of: appState.notes.map(\.id)) { _ in Task { await model.refreshLoggedUndoState() } }
         .onChange(of: appState.preferredGlucoseUnit) { _ in syncPrompt() }
@@ -198,7 +199,7 @@ struct ChatOverlayView: View {
                                        prompt: promptActions,
                                        mealPlan: mealPlanActions,
                                        proposal: proposalActions,
-                                       followUp: DoseFollowUpActions(
+                                       followUp: model.heldFollowUpIds.contains(item.id) ? nil : DoseFollowUpActions(
                                            isBusy: model.busyPurposeIds.contains(item.id),
                                            onPurpose: { p in Task { await model.setDosePurpose(itemId: item.id, purpose: p) } },
                                            onTakePhoto: pickFoodPhoto,
@@ -226,6 +227,7 @@ struct ChatOverlayView: View {
             .onChange(of: model.bubbles.last?.id) { _ in scrollToBottom(proxy) }
             .onChange(of: model.lastMessageLine) { _ in scrollToBottom(proxy) }
             .onChange(of: model.isSending) { _ in scrollToBottom(proxy) }
+            .onChange(of: model.heldFollowUpIds) { _ in scrollToBottom(proxy) }
             .onChange(of: scrollToBottomTick) { _ in
                 // Tab opened: jump to the latest message without a vertical scroll animation.
                 var t = Transaction(); t.disablesAnimations = true
