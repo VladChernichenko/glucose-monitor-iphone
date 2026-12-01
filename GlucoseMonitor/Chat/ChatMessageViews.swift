@@ -237,8 +237,8 @@ struct DoseFollowUpRow: View {
 
     private var text: String {
         switch question {
-        case .purpose: return "This dose may take you below target. Is it a pre-bolus or a correction?"
-        case .meal: return "Let's plan the meal. Take a photo or write what you're going to eat."
+        case .purpose: return "I can't forecast this dose right now. Is it a pre-bolus or a correction?"
+        case .meal: return "Saved as a pre-bolus. Take a photo or write what you're going to eat."
         case .correctionSaved: return "Saved as a correction."
         }
     }
