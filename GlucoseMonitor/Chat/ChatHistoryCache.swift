@@ -1,20 +1,23 @@
 import Foundation
 
 /// The newest chat history page, kept on device as the server sent it so the chat opens at once and the
-/// network page replaces it when it arrives. One file, not backed up, cleared on sign-out.
+/// network page replaces it when it arrives. One file per user, not backed up, cleared on sign-out.
 enum ChatHistoryCache {
-    static var fileURL: URL {
+    static func fileURL(userId: String?) -> URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return dir.appendingPathComponent("chat-history-v1.json")
+        let name = userId.map { "chat-history-v1-\($0).json" } ?? "chat-history-v1.json"
+        return dir.appendingPathComponent(name)
     }
 
-    static func load(from url: URL = fileURL) -> [BackendAPI.ChatMessageDTO]? {
+    static func load() -> [BackendAPI.ChatMessageDTO]? {
+        let url = fileURL(userId: GlucoseMonitorAPI.storedUserId())
         guard let data = try? Data(contentsOf: url) else { return nil }
         return try? GlucoseMonitorAPI.jsonDecoder().decode([BackendAPI.ChatMessageDTO].self, from: data)
     }
 
     /// `data` is the raw body of `GET /api/assistant/messages` for the newest page.
-    static func save(_ data: Data, to url: URL = fileURL) {
+    static func save(_ data: Data) {
+        let url = fileURL(userId: GlucoseMonitorAPI.storedUserId())
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
                                                     withIntermediateDirectories: true)
@@ -28,7 +31,9 @@ enum ChatHistoryCache {
         }
     }
 
-    static func clear(at url: URL = fileURL) {
-        try? FileManager.default.removeItem(at: url)
+    static func clear() {
+        try? FileManager.default.removeItem(at: fileURL(userId: GlucoseMonitorAPI.storedUserId()))
+        // Remove the legacy user-agnostic file left by earlier app versions.
+        try? FileManager.default.removeItem(at: fileURL(userId: nil))
     }
 }

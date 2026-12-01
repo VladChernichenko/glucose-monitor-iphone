@@ -419,6 +419,12 @@ final class ChatViewModel: ObservableObject {
                 current.undone = true
                 items[j].kind = .logged(current)
             }
+            // Drop the photo from the user bubble immediately so it disappears together with the
+            // struck-through logged row, without waiting for the next history refresh.
+            if let j = index(of: messageId), case .user(let text, true) = items[j].kind {
+                items[j].kind = .user(text: text, hasPhoto: false)
+                sentPhotos[messageId] = nil
+            }
             onNotesChanged?()
         } catch {
             items.append(ChatItem(id: "local-\(UUID().uuidString)", createdAt: now(),

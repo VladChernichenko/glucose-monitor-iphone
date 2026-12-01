@@ -212,6 +212,22 @@ public enum GlucoseMonitorAPI {
         SessionTokenStorage.load(account: StorageKey.accessToken)
     }
 
+    /// The `sub` claim from the stored access token, used to scope per-user caches.
+    public static func storedUserId() -> String? {
+        guard let token = storedAccessToken() else { return nil }
+        let parts = token.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count == 3 else { return nil }
+        var payload = String(parts[1])
+        // JWT base64url → base64
+        payload = payload.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        let rem = payload.count % 4
+        if rem != 0 { payload += String(repeating: "=", count: 4 - rem) }
+        guard let data = Data(base64Encoded: payload),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let sub = json["sub"] as? String else { return nil }
+        return sub
+    }
+
     public static func storedRefreshToken() -> String? {
         SessionTokenStorage.load(account: StorageKey.refreshToken)
     }
