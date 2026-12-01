@@ -86,7 +86,8 @@ struct ChatOverlayView: View {
             bannerState: model.bannerState(id),
             onChooseDose: { units in Task { await model.chooseBannerDose(messageId: id, units: units) } },
             onConfirmRed: { model.confirmBannerRed(messageId: id) },
-            onBannerBack: { model.resetBanner(messageId: id) })
+            onBannerBack: { model.resetBanner(messageId: id) },
+            onPreviewDose: { units in await model.previewDose(messageId: id, units: units) })
     }
 
     private func proposalActions(_ card: EventProposalCard) -> EventProposalActions {

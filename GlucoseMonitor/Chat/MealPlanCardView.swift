@@ -16,6 +16,8 @@ struct MealPlanActions {
     var onChooseDose: (_ units: Double) -> Void = { _ in }
     var onConfirmRed: () -> Void = {}
     var onBannerBack: () -> Void = {}
+    /// The forecast for a dose being typed; nil when it could not be fetched. Writes nothing.
+    var onPreviewDose: (_ units: Double) async -> BackendAPI.DoseRecheck? = { _ in nil }
 }
 
 /// Meal prep plan card (spec screens 3, 4, 11): macros with ranges, dose, pause, forecast with cone,
@@ -30,11 +32,15 @@ struct MealPlanCardView: View {
     @State private var macroSheet: MacroSheetMode?
     @State private var showDoseEntry = false
     @State private var doseText = ""
+    @FocusState private var doseFocused: Bool
+    /// The re-forecast of the typed dose; `recheck` nil = the request failed.
+    @State private var preview: (units: Double, recheck: BackendAPI.DoseRecheck?)?
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             content(now: context.date)
         }
+        .sheet(isPresented: $showDoseEntry) { doseSheet }
         .sheet(isPresented: $showReplan) {
             MealReplanSheet(initial: replanSeed) { actions.onReplan($0) }
         }
@@ -100,22 +106,14 @@ struct MealPlanCardView: View {
                     .monospacedDigit()
                 if dose > 0 {
                     Button("Change") {
-                        doseText = showDoseEntry ? "" : ChatFormatting.backendNumber(dose)
-                        showDoseEntry.toggle()
+                        doseText = ChatFormatting.backendNumber(dose)
+                        showDoseEntry = true
                     }
                     .font(.footnote)
                     .disabled(actions.isBusy)
                 }
             }
-            if let reason = plan.pause?.reason, !reason.isEmpty {
-                Text(reason)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if let pause = plan.pause, !pause.curve.isEmpty {
-                forecastChart(pause.curve, pause: pause)
-            }
+            planForecast
         } else if let why = MealPlanRules.noDoseExplanation(card, now: now, unit: unit) {
             Text(why)
                 .font(.subheadline)
@@ -129,7 +127,7 @@ struct MealPlanCardView: View {
                 Button("Took it") { actions.onTook(dose, MealPlanRules.advisedPause(card, now: now) ?? 0) }
                     .buttonStyle(.borderedProminent)
             } else {
-                Button("Log a dose\u{2026}") { showDoseEntry.toggle() }
+                Button("Log a dose\u{2026}") { doseText = ""; showDoseEntry = true }
                     .buttonStyle(.bordered)
             }
             Button(expired ? "Re-plan" : "Edit") { showReplan = true }
@@ -138,10 +136,6 @@ struct MealPlanCardView: View {
                 .buttonStyle(.bordered)
         }
         .disabled(actions.isBusy)
-        if showDoseEntry {
-            // With a suggested dose, the edited dose keeps the plan's pause; without one it is logging only.
-            doseEntryRow(pauseMinutes: (dose ?? 0) > 0 ? (MealPlanRules.advisedPause(card, now: now) ?? 0) : 0)
-        }
         Button("Eating without insulin") { macroSheet = .withoutInsulin }
             .font(.footnote)
             .disabled(actions.isBusy)
@@ -158,24 +152,112 @@ struct MealPlanCardView: View {
         }
     }
 
-    /// The dose the user takes instead: "Change" prefills the suggestion, "Log a dose…" starts empty.
-    /// The backend records it as user-entered (doseSource) next to the advised dose.
-    private func doseEntryRow(pauseMinutes: Int) -> some View {
-        HStack(spacing: 8) {
-            TextField("units", text: $doseText)
-                .keyboardType(.decimalPad)
-                .textFieldStyle(.roundedBorder)
-                .frame(maxWidth: 90)
-            Text("U")
-            Button("Log") {
-                guard let units = enteredDose else { return }
-                actions.onTook(units, pauseMinutes)
-                doseText = ""
-                showDoseEntry = false
-            }
-            .buttonStyle(.borderedProminent)
-            .disabled(enteredDose == nil || actions.isBusy)
+    /// The suggested dose's pause reason and forecast.
+    @ViewBuilder
+    private var planForecast: some View {
+        if let reason = plan.pause?.reason, !reason.isEmpty {
+            Text(reason)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
+        if let pause = plan.pause, !pause.curve.isEmpty {
+            forecastChart(pause.curve, wait: pause.pauseMinutes, peak: pause.peak, low: pause.min)
+        }
+    }
+
+    /// The dose the user takes instead, in a window over the chat so the keyboard does not move the plan:
+    /// "Change" prefills the suggestion, "Log a dose…" starts empty. The backend records it as
+    /// user-entered (doseSource) next to the advised dose.
+    private var doseSheet: some View {
+        let advised = MealPlanRules.advisedDose(card, now: Date())
+        // With a suggested dose, the edited dose keeps the plan's pause; without one it is logging only.
+        let pause = (advised ?? 0) > 0 ? (MealPlanRules.advisedPause(card, now: Date()) ?? 0) : 0
+        return NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    if let title = foodTitle {
+                        Text(title).font(.subheadline.weight(.semibold))
+                    }
+                    HStack(spacing: 8) {
+                        TextField("units", text: $doseText)
+                            .keyboardType(.decimalPad)
+                            .textFieldStyle(.roundedBorder)
+                            .font(.title2.weight(.bold))
+                            .frame(maxWidth: 120)
+                            .focused($doseFocused)
+                        Text("U")
+                    }
+                    if let units = previewUnits {
+                        previewSection(units)
+                    } else if advised != nil {
+                        planForecast
+                    }
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .navigationTitle("Your dose")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { showDoseEntry = false } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Log") {
+                        guard let units = enteredDose else { return }
+                        actions.onTook(units, pause)
+                        showDoseEntry = false
+                    }
+                    .disabled(enteredDose == nil || actions.isBusy)
+                }
+            }
+            .onAppear { doseFocused = true }
+            // Re-forecast shortly after typing stops; a new value cancels the pending one.
+            .task(id: previewUnits) {
+                guard let units = previewUnits else { return }
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                guard !Task.isCancelled else { return }
+                let recheck = await actions.onPreviewDose(units)
+                guard !Task.isCancelled else { return }
+                preview = (units, recheck)
+            }
+        }
+        .interactiveDismissDisabled()
+    }
+
+    /// The typed dose when it differs from the suggested one on a card that shows a forecast.
+    private var previewUnits: Double? {
+        guard showDoseEntry, card.payload.phase != .took, let units = enteredDose,
+              let advised = MealPlanRules.advisedDose(card, now: Date()), abs(units - advised) > 0.001 else { return nil }
+        return units
+    }
+
+    @ViewBuilder
+    private func previewSection(_ units: Double) -> some View {
+        let dose = MealPlanRules.doseText(units)
+        if let preview, preview.units == units {
+            if let recheck = preview.recheck, let code = recheck.refusalCode {
+                previewNote(HistoryBannerRules.refusalText(code, units: units), color: .orange)
+            } else if let recheck = preview.recheck, !recheck.curve.isEmpty {
+                switch HistoryBannerRules.level(recheck) {
+                case .red: previewNote("With \(dose) the forecast goes low.", color: .red)
+                case .amber: previewNote("With \(dose) the forecast gets close to low.", color: .orange)
+                default: previewNote("Forecast with \(dose).", color: .secondary)
+                }
+                forecastChart(recheck.curve, wait: plan.pause?.pauseMinutes, peak: nil, low: recheck.min)
+            } else {
+                previewNote("Couldn't recalculate the forecast for \(dose).", color: .orange)
+            }
+        } else {
+            HStack(spacing: 6) {
+                ProgressView()
+                Text("Recalculating for \(dose)\u{2026}").font(.footnote).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, minHeight: 110)
+        }
+    }
+
+    private func previewNote(_ text: String, color: Color) -> some View {
+        Text(text).font(.footnote).foregroundStyle(color).fixedSize(horizontal: false, vertical: true)
     }
 
     private var enteredDose: Double? {
@@ -334,7 +416,7 @@ struct MealPlanCardView: View {
     private struct Sample: Identifiable { let id: Int; let time: Date; let value: Double; let lower: Double?; let upper: Double? }
 
     @ViewBuilder
-    private func forecastChart(_ curve: [BackendAPI.PredictionPathPoint], pause: BackendAPI.MealPlanPause) -> some View {
+    private func forecastChart(_ curve: [BackendAPI.PredictionPathPoint], wait: Int?, peak: Double?, low: Double?) -> some View {
         let samples = curve.enumerated().compactMap { i, p -> Sample? in
             guard let g = p.predictedGlucose else { return nil }
             return Sample(id: i, time: p.timestamp, value: GlucoseUnit.fromMmol(g, displayUnit: unit),
@@ -358,7 +440,7 @@ struct MealPlanCardView: View {
                         .foregroundStyle(Color.blue)
                 }
                 // When the meal is eaten: the pause is the gap between "now" and this line.
-                if let wait = pause.pauseMinutes, wait > 0 {
+                if let wait, wait > 0 {
                     RuleMark(x: .value("Eat", first.time.addingTimeInterval(TimeInterval(wait * 60))))
                         .foregroundStyle(Color.orange.opacity(0.7))
                         .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
@@ -384,8 +466,8 @@ struct MealPlanCardView: View {
             // Peak = the backend's meal spike (highest point within 2 h after eating), as in the reason text.
             Text(MealPlanCardView.forecastSummary(
                 start: first.value, end: last.value,
-                peak: pause.peak.map { GlucoseUnit.fromMmol($0, displayUnit: unit) } ?? (values.max() ?? last.value),
-                low: pause.min.map { GlucoseUnit.fromMmol($0, displayUnit: unit) } ?? (values.min() ?? last.value),
+                peak: peak.map { GlucoseUnit.fromMmol($0, displayUnit: unit) } ?? (values.max() ?? last.value),
+                low: low.map { GlucoseUnit.fromMmol($0, displayUnit: unit) } ?? (values.min() ?? last.value),
                 from: first.time, to: last.time, unit: unit))
                 .font(.caption)
                 .foregroundStyle(.secondary)

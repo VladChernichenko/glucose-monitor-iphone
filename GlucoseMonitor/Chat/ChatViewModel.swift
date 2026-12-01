@@ -695,6 +695,13 @@ final class ChatViewModel: ObservableObject {
         bannerStates[messageId] = HistoryBannerRules.confirmRed(bannerState(messageId))
     }
 
+    /// The forecast for a dose typed on a plan card; nil when the request failed.
+    func previewDose(messageId: String, units: Double) async -> BackendAPI.DoseRecheck? {
+        try? await service.recheckDose(
+            messageId: messageId, doseUnits: units,
+            clientTime: BackendAPI.assistantClientTime(now(), timeZone: timeZone), timezone: timeZone.identifier)
+    }
+
     /// "Back": drop the answer; nothing is selected again.
     func resetBanner(messageId: String) {
         if case .checking = bannerState(messageId) { return }

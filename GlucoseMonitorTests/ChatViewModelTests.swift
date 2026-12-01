@@ -242,6 +242,18 @@ final class ChatViewModelTests: XCTestCase {
         XCTAssertNil(ChatHistoryCache.load(from: url))
     }
 
+    func testSignOutRemovesEveryUsersChatCache() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        for name in ["chat-history-v1.json", "chat-history-v1-che.json", "other.json"] {
+            try Data("[]".utf8).write(to: dir.appendingPathComponent(name))
+        }
+
+        ChatHistoryCache.removeAll(in: dir)
+
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir.path), ["other.json"])
+    }
+
     func testLoadOlderPrependsAndKeepsAnchor() async {
         let fake = FakeAssistantService()
         fake.pages = [[row("m5", 500), row("m4", 400), row("m3", 300)],

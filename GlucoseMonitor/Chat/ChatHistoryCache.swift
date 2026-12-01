@@ -36,8 +36,14 @@ enum ChatHistoryCache {
             try? FileManager.default.removeItem(at: file)
             return
         }
-        try? FileManager.default.removeItem(at: fileURL(userId: GlucoseMonitorAPI.storedUserId()))
-        // Remove the legacy user-agnostic file left by earlier app versions.
-        try? FileManager.default.removeItem(at: fileURL(userId: nil))
+        // Every account's file: sign-out has already wiped the tokens that would name the user.
+        removeAll(in: fileURL(userId: nil).deletingLastPathComponent())
+    }
+
+    static func removeAll(in directory: URL) {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+        for name in names where name.hasPrefix("chat-history-v1") {
+            try? FileManager.default.removeItem(at: directory.appendingPathComponent(name))
+        }
     }
 }

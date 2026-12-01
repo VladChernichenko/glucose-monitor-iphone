@@ -208,6 +208,8 @@ extension ContentView {
             ChatOverlayView(onMealLogged: {
                 withAnimation(.tabSwipe) { selectedTab = Self.dashboardTab }
             }, scrollToBottomTick: chatScrollBottomTick)
+                // A fresh chat per sign-in: the pager keeps pages (and their messages) alive across accounts.
+                .id(appState.isAuthenticated)
         default:
             SettingsView(scrollTopTick: settingsScrollTopTick)
         }
