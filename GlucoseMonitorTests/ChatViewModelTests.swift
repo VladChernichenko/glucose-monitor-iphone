@@ -290,6 +290,22 @@ final class ChatViewModelTests: XCTestCase {
 
     // MARK: - Sending
 
+    func testDoseFollowUpQuestion() {
+        func question(_ followUp: String?, _ purpose: String?, undone: Bool = false) -> ChatLoggedEntry.Question? {
+            ChatLoggedEntry(summary: "", forecastMin: nil, undoMessageId: nil, undone: undone,
+                            followUp: followUp, purpose: purpose).question
+        }
+        XCTAssertEqual(question("ASK_PURPOSE", nil), .purpose)
+        XCTAssertEqual(question("ASK_PURPOSE", "MEAL"), .meal)
+        XCTAssertEqual(question("ASK_PURPOSE", "CORRECTION"), .correctionSaved)
+        XCTAssertEqual(question("ASK_MEAL", nil), .meal)
+        XCTAssertNil(question(nil, nil))
+        XCTAssertNil(question("ASK_MEAL", nil, undone: true))
+        let line = #"{"type":"logged","noteIds":["n1"],"summary":"Logged 3 U.","iob":3,"followUp":"ASK_PURPOSE"}"#
+        guard case .logged(let logged)? = BackendAPI.decodeAssistantEvent(line: line) else { return XCTFail("expected logged") }
+        XCTAssertEqual(logged.followUp, "ASK_PURPOSE")
+    }
+
     func testQuickLogShowsLoggedRowAndUndoMarksItUndone() async {
         let fake = FakeAssistantService()
         fake.scriptedEvents = [

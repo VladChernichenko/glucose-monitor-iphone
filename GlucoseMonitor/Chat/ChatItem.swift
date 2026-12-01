@@ -7,6 +7,23 @@ struct ChatLoggedEntry: Equatable {
     /// Message id the undo endpoint takes; nil until the stream's `done` event names it.
     var undoMessageId: String?
     var undone: Bool
+    var followUp: String? = nil
+    var purpose: String? = nil
+    /// The assistant reply's id, which the purpose answer posts to.
+    var replyMessageId: String? = nil
+
+    enum Question: Equatable { case purpose, meal, correctionSaved }
+
+    /// What to show under the log; an undone log asks nothing.
+    var question: Question? {
+        if undone { return nil }
+        switch (followUp, purpose) {
+        case ("ASK_MEAL", _), ("ASK_PURPOSE", "MEAL"): return .meal
+        case ("ASK_PURPOSE", "CORRECTION"): return .correctionSaved
+        case ("ASK_PURPOSE", nil): return .purpose
+        default: return nil
+        }
+    }
 }
 
 struct ChatItem: Identifiable, Equatable {

@@ -26,6 +26,8 @@ final class ChatViewModel: ObservableObject {
     @Published private(set) var busyProposalIds: Set<String> = []
     /// Sick mode cards with a command in flight; their buttons are disabled.
     @Published private(set) var busySickIds: Set<String> = []
+    /// Units-only logs with a "meal or correction" answer in flight.
+    @Published private(set) var busyPurposeIds: Set<String> = []
     /// Removal cards with a Remove in flight; their buttons are disabled (double-tap protection).
     @Published private(set) var busyRemovalIds: Set<String> = []
 
@@ -236,7 +238,8 @@ final class ChatViewModel: ObservableObject {
             let userId = p.userMessageId ?? row.id
             let entry = ChatLoggedEntry(summary: p.summary ?? row.text ?? "", forecastMin: p.forecastMin,
                                         undoMessageId: userId,
-                                        undone: undoneUserIds.contains(userId) || p.undone == true)
+                                        undone: undoneUserIds.contains(userId) || p.undone == true,
+                                        followUp: p.followUp, purpose: p.purpose, replyMessageId: row.id)
             return ChatItem(id: row.id, createdAt: row.createdAt, kind: .logged(entry))
         }
         return ChatItem(id: row.id, createdAt: row.createdAt, kind: .assistant(text: row.text ?? ""),
@@ -317,7 +320,8 @@ final class ChatViewModel: ObservableObject {
             }
         case .logged(let logged):
             items[i].kind = .logged(ChatLoggedEntry(summary: logged.summary, forecastMin: logged.forecastMin,
-                                                    undoMessageId: nil, undone: false))
+                                                    undoMessageId: nil, undone: false,
+                                                    followUp: logged.followUp))
             notesWritten(logged.noteIds)
         case .done(let done):
             flushHeldReply(replyId)
@@ -326,6 +330,7 @@ final class ChatViewModel: ObservableObject {
             }
             if case .logged(var entry) = items[i].kind {
                 entry.undoMessageId = done.userMessageId ?? done.assistantMessageId
+                entry.replyMessageId = done.assistantMessageId
                 items[i].kind = .logged(entry)
             }
         case .error(let message):
@@ -429,6 +434,27 @@ final class ChatViewModel: ObservableObject {
         } catch {
             items.append(ChatItem(id: "local-\(UUID().uuidString)", createdAt: now(),
                                   kind: .error("Undo failed. \(error.localizedDescription)")))
+        }
+    }
+
+    // MARK: Dose purpose
+
+    /// "For a meal" / "Just a correction" under a units-only log. The dose is already saved.
+    func setDosePurpose(itemId: String, purpose: String) async {
+        guard !busyPurposeIds.contains(itemId), let i = index(of: itemId), case .logged(let entry) = items[i].kind,
+              entry.question == .purpose, let replyId = entry.replyMessageId else { return }
+        busyPurposeIds.insert(itemId)
+        defer { busyPurposeIds.remove(itemId) }
+        do {
+            try await service.setDosePurpose(messageId: replyId, purpose: purpose)
+            if let j = index(of: itemId), case .logged(var current) = items[j].kind {
+                current.purpose = purpose
+                items[j].kind = .logged(current)
+            }
+            onNotesChanged?()
+        } catch {
+            items.append(ChatItem(id: "local-\(UUID().uuidString)", createdAt: now(),
+                                  kind: .error("Couldn't save the answer. \(error.localizedDescription)")))
         }
     }
 

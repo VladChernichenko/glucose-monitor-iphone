@@ -10,6 +10,8 @@ struct ChatMessageRow: View {
     var mealPlan: ((MealPlanCard) -> MealPlanActions)?
     /// Actions for an event proposal row (Confirm / No).
     var proposal: ((EventProposalCard) -> EventProposalActions)?
+    /// Actions under a units-only log.
+    var followUp: DoseFollowUpActions? = nil
     /// Actions for a removal proposal row (Remove / Keep).
     var removal: ((NoteRemovalCard) -> NoteRemovalActions)?
     /// Actions for a sick mode card row (Turn on / End sick mode).
@@ -86,7 +88,12 @@ struct ChatMessageRow: View {
                 Spacer(minLength: 48)
             }
         case .logged(let entry):
-            LoggedRow(entry: entry, displayUnit: displayUnit, onUndo: onUndo)
+            VStack(spacing: 6) {
+                LoggedRow(entry: entry, displayUnit: displayUnit, onUndo: onUndo)
+                if let question = entry.question, let followUp {
+                    DoseFollowUpRow(question: question, actions: followUp)
+                }
+            }
         case .glycemicPrompt(let event, let text):
             if let prompt {
                 GlycemicPromptBubble(event: event, text: text, actions: prompt)
@@ -192,6 +199,59 @@ struct LoggedRow: View {
         }
         .padding(10)
         .background(Color.green.opacity(entry.undone ? 0.04 : 0.10), in: RoundedRectangle(cornerRadius: 12))
+    }
+}
+
+struct DoseFollowUpActions {
+    let isBusy: Bool
+    let onPurpose: (String) -> Void
+    let onTakePhoto: () -> Void
+    let onWrite: () -> Void
+}
+
+/// "Meal or correction?" and "photo or text?" under a units-only log.
+struct DoseFollowUpRow: View {
+    let question: ChatLoggedEntry.Question
+    let actions: DoseFollowUpActions
+
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(text)
+                switch question {
+                case .purpose:
+                    buttons("Part of a meal", { actions.onPurpose("MEAL") },
+                            "Just a correction", { actions.onPurpose("CORRECTION") })
+                case .meal:
+                    buttons("Take photo", actions.onTakePhoto, "Write", actions.onWrite)
+                case .correctionSaved:
+                    EmptyView()
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16))
+            Spacer(minLength: 48)
+        }
+    }
+
+    private var text: String {
+        switch question {
+        case .purpose: return "Is this insulin part of a meal plan, or just a correction?"
+        case .meal: return "Let's plan the meal. Take a photo or write what you're going to eat."
+        case .correctionSaved: return "Saved as a correction."
+        }
+    }
+
+    private func buttons(_ first: String, _ onFirst: @escaping () -> Void,
+                         _ second: String, _ onSecond: @escaping () -> Void) -> some View {
+        HStack(spacing: 8) {
+            Button(first, action: onFirst)
+            Button(second, action: onSecond)
+        }
+        .font(.subheadline.weight(.semibold))
+        .buttonStyle(.bordered)
+        .disabled(actions.isBusy)
     }
 }
 

@@ -198,6 +198,11 @@ struct ChatOverlayView: View {
                                        prompt: promptActions,
                                        mealPlan: mealPlanActions,
                                        proposal: proposalActions,
+                                       followUp: DoseFollowUpActions(
+                                           isBusy: model.busyPurposeIds.contains(item.id),
+                                           onPurpose: { p in Task { await model.setDosePurpose(itemId: item.id, purpose: p) } },
+                                           onTakePhoto: pickFoodPhoto,
+                                           onWrite: { inputFocused = true }),
                                        removal: removalActions,
                                        sickMode: sickActions,
                                        struck: struck.contains(item.id),

@@ -26,9 +26,15 @@ protocol AssistantChatService {
     func confirmEvent(messageId: String, clientTime: String, timezone: String) async throws -> BackendAPI.EventConfirmResult
     /// Remove on a proposed removal: deletes the note.
     func confirmRemoval(messageId: String) async throws -> BackendAPI.NoteRemovalResult
+    /// Answers "meal or correction?" for a units-only log; `purpose` is "MEAL" or "CORRECTION".
+    func setDosePurpose(messageId: String, purpose: String) async throws
 }
 
 extension AssistantChatService {
+    func setDosePurpose(messageId: String, purpose: String) async throws {
+        throw URLError(.unsupportedURL)
+    }
+
     func cachedHistory() -> [BackendAPI.ChatMessageDTO]? { nil }
 
     func confirmRemoval(messageId: String) async throws -> BackendAPI.NoteRemovalResult {
@@ -37,6 +43,10 @@ extension AssistantChatService {
 }
 
 struct BackendAssistantService: AssistantChatService {
+    func setDosePurpose(messageId: String, purpose: String) async throws {
+        try await BackendAPI.postDosePurpose(messageId: messageId, purpose: purpose)
+    }
+
     func confirmRemoval(messageId: String) async throws -> BackendAPI.NoteRemovalResult {
         try await BackendAPI.postRemovalConfirm(messageId: messageId)
     }
@@ -90,6 +100,8 @@ extension BackendAPI {
         let summary: String
         let iob: Double?
         let forecastMin: Double?
+        /// "ASK_PURPOSE" or "ASK_MEAL" after units without carbs; nil when there is nothing to ask.
+        var followUp: String? = nil
     }
 
     struct AssistantDone: Decodable, Equatable {
@@ -330,9 +342,12 @@ extension BackendAPI {
         var episodes: [AssistantEpisode]? = nil
         /// Question replies store the sources they cited.
         var citations: [AssistantCitation]? = nil
+        /// Units-only quick logs: the question asked, and the answer once given.
+        var followUp: String? = nil
+        var purpose: String? = nil
 
         fileprivate enum CodingKeys: String, CodingKey {
-            case type, noteIds, summary, iob, forecastMin, userMessageId, undone, hypoEventId, episodes, citations
+            case type, noteIds, summary, iob, forecastMin, userMessageId, undone, hypoEventId, episodes, citations, followUp, purpose
         }
     }
 
@@ -516,6 +531,16 @@ extension BackendAPI {
         }
     }
 
+    static func postDosePurpose(messageId: String, purpose: String) async throws {
+        try await performWithRefresh {
+            var req = try authorizedRequest(path: "/api/assistant/messages/\(messageId)/purpose", method: "POST")
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = try JSONSerialization.data(withJSONObject: ["purpose": purpose])
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            try checkStatus(resp, data: data)
+        }
+    }
+
     static func fetchAssistantHitRate() async throws -> AssistantHitRate {
         // A header pill must never sign the user out when the connection is flaky.
         try await performWithRefresh {
@@ -540,5 +565,7 @@ extension BackendAPI.ChatMessagePayload {
         hypoEventId = try c.decodeIfPresent(String.self, forKey: .hypoEventId)
         episodes = BackendAPI.decodeLossyEpisodes(c)
         citations = BackendAPI.lossyCitations(c, .citations)
+        followUp = try c.decodeIfPresent(String.self, forKey: .followUp)
+        purpose = try c.decodeIfPresent(String.self, forKey: .purpose)
     }
 }

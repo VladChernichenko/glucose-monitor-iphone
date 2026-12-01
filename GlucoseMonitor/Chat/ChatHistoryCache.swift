@@ -9,15 +9,15 @@ enum ChatHistoryCache {
         return dir.appendingPathComponent(name)
     }
 
-    static func load() -> [BackendAPI.ChatMessageDTO]? {
-        let url = fileURL(userId: GlucoseMonitorAPI.storedUserId())
+    static func load(from file: URL? = nil) -> [BackendAPI.ChatMessageDTO]? {
+        let url = file ?? fileURL(userId: GlucoseMonitorAPI.storedUserId())
         guard let data = try? Data(contentsOf: url) else { return nil }
         return try? GlucoseMonitorAPI.jsonDecoder().decode([BackendAPI.ChatMessageDTO].self, from: data)
     }
 
     /// `data` is the raw body of `GET /api/assistant/messages` for the newest page.
-    static func save(_ data: Data) {
-        let url = fileURL(userId: GlucoseMonitorAPI.storedUserId())
+    static func save(_ data: Data, to file: URL? = nil) {
+        let url = file ?? fileURL(userId: GlucoseMonitorAPI.storedUserId())
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
                                                     withIntermediateDirectories: true)
@@ -31,7 +31,11 @@ enum ChatHistoryCache {
         }
     }
 
-    static func clear() {
+    static func clear(at file: URL? = nil) {
+        if let file {
+            try? FileManager.default.removeItem(at: file)
+            return
+        }
         try? FileManager.default.removeItem(at: fileURL(userId: GlucoseMonitorAPI.storedUserId()))
         // Remove the legacy user-agnostic file left by earlier app versions.
         try? FileManager.default.removeItem(at: fileURL(userId: nil))
