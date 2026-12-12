@@ -73,6 +73,8 @@ final class AppState: ObservableObject {
     /// launch, so the first load of every launch and of every sign-in replaces the cached history
     /// instead of only appending to it.
     private var historyFullLoadGeneration: Int?
+    /// When this device last asked the backend for an on-demand LibreLinkUp sync (see `syncLibreNowThrottled`).
+    private var lastLibreServerSyncAt: Date?
     private var sessionClearedObserver: NSObjectProtocol?
 
     init() {
@@ -194,6 +196,7 @@ final class AppState: ObservableObject {
 
     private func beginLocalSignOut() {
         authGeneration += 1
+        lastLibreServerSyncAt = nil
         autoRefreshTask?.cancel()
         autoRefreshTask = nil
         fullRefreshTask?.cancel()
@@ -361,6 +364,33 @@ final class AppState: ObservableObject {
     /// Readings older than this are fetched from LibreLinkUp now (forced server sync) instead of
     /// waiting for the backend scheduler, which slows to 15 min after a sync with no new data.
     static let readingMaxAge: TimeInterval = 5 * 60
+
+    /// Minimum gap between on-demand LibreLinkUp syncs. Tab switches, foregrounding, the dashboard
+    /// `.task` and the auto-refresh loop all request one; without a shared limit they reached the
+    /// backend every 1-2 s, and LibreLinkUp rate-limits per IP (Cloudflare 1015). Abbott publishes a
+    /// new reading about once a minute, so syncing more often cannot return newer data.
+    static let libreServerSyncMinInterval: TimeInterval = 60
+
+    static func shouldRunLibreServerSync(lastSyncAt: Date?, now: Date) -> Bool {
+        guard let lastSyncAt else { return true }
+        return now.timeIntervalSince(lastSyncAt) >= libreServerSyncMinInterval
+    }
+
+    /// Asks the backend for an on-demand LibreLinkUp sync unless one was requested within
+    /// `libreServerSyncMinInterval`. Returns whether a sync was requested.
+    /// Lets the next forced refresh sync at once, e.g. right after new LibreLinkUp credentials are saved.
+    func resetLibreSyncThrottle() {
+        lastLibreServerSyncAt = nil
+    }
+
+    @discardableResult
+    private func syncLibreNowThrottled() async -> Bool {
+        let now = Date()
+        guard Self.shouldRunLibreServerSync(lastSyncAt: lastLibreServerSyncAt, now: now) else { return false }
+        lastLibreServerSyncAt = now
+        _ = try? await BackendAPI.syncLibreNow()
+        return true
+    }
 
     /// Age of the newest reading on screen, or nil when there is none.
     var latestReadingAge: TimeInterval? {
@@ -658,10 +688,10 @@ final class AppState: ObservableObject {
             } else {
                 // LLU: on an explicit refresh, trigger an on-demand server sync so the chart cache
                 // is fresh; otherwise read whatever the 5-min scheduler last wrote. Best-effort.
-                if forceServerSync {
-                    _ = try? await BackendAPI.syncLibreNow()
-                }
-                await refreshLibreUpstreamStatus(justSynced: forceServerSync)
+                // Throttled: a sync requested within the last minute is skipped (the chart cache
+                // below is still read, so the screen picks up whatever that sync wrote).
+                let synced = forceServerSync ? await syncLibreNowThrottled() : false
+                await refreshLibreUpstreamStatus(justSynced: synced)
                 guard generation == authGeneration else { return }
                 // LLU: read from the cached chart data written by the background scheduler
                 // (runs every 5 min). Pass the latest cached timestamp so the backend only
@@ -728,8 +758,8 @@ final class AppState: ObservableObject {
         let generation = authGeneration
         guard var status = try? await BackendAPI.fetchLibreUpstreamStatus() else { return }
         // A reconnect attempt cannot help when LibreLinkUp rejected the saved credentials.
-        if !status.available && !justSynced && status.credentialsRejected != true {
-            _ = try? await BackendAPI.syncLibreNow()
+        if !status.available && !justSynced && status.credentialsRejected != true,
+           await syncLibreNowThrottled() {
             status = (try? await BackendAPI.fetchLibreUpstreamStatus()) ?? status
         }
         guard generation == authGeneration else { return }

@@ -764,6 +764,7 @@ private struct DataSourceSettingsDetailView: View {
             )
             libreStatus = "OK: LibreLinkUp synced."
             // New credentials clear the backend's rejected flag; refresh so the banner goes away.
+            appState.resetLibreSyncThrottle()
             await appState.refreshGlucoseOnly(silent: true, forceServerSync: true)
         } catch {
             libreStatus = error.localizedDescription

@@ -246,4 +246,24 @@ final class AppStateBugTests: XCTestCase {
             "I5: AppState was released. Verify via Instruments that the autoRefreshTask "
             + "is cancelled in deinit to prevent the background Task from leaking.")
     }
+
+    // MARK: - LibreLinkUp on-demand sync throttle
+
+    // Tab switches, foregrounding and the dashboard `.task` each forced a sync-now, so the backend
+    // hit LibreLinkUp every 1-2 s (Cloudflare 1015 risk). Forced syncs are now at most one a minute.
+    func testLibreServerSyncThrottle_allowsFirstSync() {
+        XCTAssertTrue(AppState.shouldRunLibreServerSync(lastSyncAt: nil, now: Date()))
+    }
+
+    func testLibreServerSyncThrottle_skipsWithinMinInterval() {
+        let now = Date()
+        XCTAssertFalse(AppState.shouldRunLibreServerSync(lastSyncAt: now.addingTimeInterval(-2), now: now))
+        XCTAssertFalse(AppState.shouldRunLibreServerSync(lastSyncAt: now.addingTimeInterval(-59), now: now))
+    }
+
+    func testLibreServerSyncThrottle_allowsAfterMinInterval() {
+        let now = Date()
+        XCTAssertTrue(AppState.shouldRunLibreServerSync(
+            lastSyncAt: now.addingTimeInterval(-AppState.libreServerSyncMinInterval), now: now))
+    }
 }
