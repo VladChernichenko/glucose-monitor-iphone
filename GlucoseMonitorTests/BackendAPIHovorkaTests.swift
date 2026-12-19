@@ -99,30 +99,33 @@ final class BackendAPIHovorkaTests: XCTestCase {
         XCTAssertEqual(encoded!, 75.0, accuracy: 0.001)
     }
 
-    func testCOBSettings_roundTrip_preservesWindowRatios() throws {
-        let settings = BackendAPI.COBSettings(
-            isf: 2.2, carbHalfLife: 45, maxCOBDuration: 240,
-            gramsPerUnitBreakfast: 6, gramsPerUnitNight: 12
-        )
-        let data = try JSONEncoder().encode(settings)
-        let back = try decoder.decode(BackendAPI.COBSettings.self, from: data)
-        XCTAssertEqual(back.gramsPerUnitBreakfast, 6)
-        XCTAssertEqual(back.gramsPerUnitNight, 12)
-        XCTAssertNil(back.gramsPerUnitLunch)
-        XCTAssertNil(back.gramsPerUnitDinner)
+    func testCOBSettings_decode_readsCsfAndCalculatedRatio() throws {
+        let json = """
+        { "isf": 2.2, "carbHalfLife": 45, "maxCOBDuration": 240,
+          "csfBreakfast": 2.0, "gramsPerUnitBreakfast": 5.0 }
+        """.data(using: .utf8)!
+        let s = try decoder.decode(BackendAPI.COBSettings.self, from: json)
+        XCTAssertEqual(s.csfBreakfast ?? 0, 2.0, accuracy: 0.001)
+        XCTAssertEqual(s.gramsPerUnitBreakfast ?? 0, 5.0, accuracy: 0.001)
+        XCTAssertNil(s.csfLunch)
     }
 
-    func testCOBSettings_nilWindowRatiosAreOmitted() throws {
+    func testCOBSettings_encode_sendsCsfNotRatio() throws {
         let settings = BackendAPI.COBSettings(
             isf: 2.2, carbHalfLife: 45, maxCOBDuration: 240,
-            gramsPerUnitBreakfast: 6
+            csfLunch: 1.8, gramsPerUnitLunch: 12
         )
-        let data = try JSONEncoder().encode(settings)
-        let json = try JSONSerialization.jsonObject(with: data) as! [String: Any]
-        XCTAssertNotNil(json["gramsPerUnitBreakfast"])
-        XCTAssertNil(json["gramsPerUnitLunch"], "nil must be omitted so a save leaves the stored value unchanged")
-        XCTAssertNil(json["gramsPerUnitDinner"])
-        XCTAssertNil(json["gramsPerUnitNight"])
+        let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(settings)) as! [String: Any]
+        XCTAssertEqual((json["csfLunch"] as? Double) ?? 0, 1.8, accuracy: 0.001)
+        XCTAssertNil(json["gramsPerUnitLunch"], "the ratio is calculated; never sent")
+        XCTAssertNil(json["csfBreakfast"], "nil must be omitted so a save leaves the stored value unchanged")
+        XCTAssertNil(json["csfDinner"])
+        XCTAssertNil(json["csfNight"])
+    }
+
+    func testCarbRatioPreview_isTenTimesIsfOverCsf() {
+        XCTAssertEqual(BackendAPI.COBSettings.calculatedRatio(isf: 2.0, csf: 4.0) ?? 0, 5.0, accuracy: 0.001)
+        XCTAssertNil(BackendAPI.COBSettings.calculatedRatio(isf: 2.0, csf: nil))
     }
 
     /// Encoding a COBSettings with nil bodyWeightKg must omit the field or send null.
@@ -156,24 +159,22 @@ final class BackendAPIHovorkaTests: XCTestCase {
             "bodyWeightKg must survive a full encode->decode round-trip")
     }
 
-    /// The window ratios round-trip, and neither removed field (the single ratio, the legacy
-    /// carbRatio) is ever sent.
+    /// The window coefficients round-trip; the calculated ratio and removed fields are never sent.
     func testCOBSettings_roundTrip_preservesGramsPerUnit() throws {
         let original = BackendAPI.COBSettings(
             isf: 2.2, carbHalfLife: 45, maxCOBDuration: 240,
-            gramsPerUnitBreakfast: 10, gramsPerUnitLunch: 12, gramsPerUnitDinner: 9, gramsPerUnitNight: 15
+            csfBreakfast: 2.0, csfLunch: 1.5, csfDinner: 2.5, csfNight: 3.0
         )
         let data = try JSONEncoder().encode(original)
         let json = try JSONSerialization.jsonObject(with: data) as! [String: Any]
         XCTAssertNil(json["gramsPerUnit"], "the single ratio was removed")
         XCTAssertNil(json["carbRatio"], "the legacy mmol/L per 10 g was removed")
-        XCTAssertEqual((json["gramsPerUnitLunch"] as? Double) ?? 0, 12, accuracy: 0.001)
 
         let decoded = try decoder.decode(BackendAPI.COBSettings.self, from: data)
-        XCTAssertEqual(decoded.gramsPerUnitBreakfast ?? 0, 10, accuracy: 0.001)
-        XCTAssertEqual(decoded.gramsPerUnitLunch ?? 0, 12, accuracy: 0.001)
-        XCTAssertEqual(decoded.gramsPerUnitDinner ?? 0, 9, accuracy: 0.001)
-        XCTAssertEqual(decoded.gramsPerUnitNight ?? 0, 15, accuracy: 0.001)
+        XCTAssertEqual(decoded.csfBreakfast ?? 0, 2.0, accuracy: 0.001)
+        XCTAssertEqual(decoded.csfLunch ?? 0, 1.5, accuracy: 0.001)
+        XCTAssertEqual(decoded.csfDinner ?? 0, 2.5, accuracy: 0.001)
+        XCTAssertEqual(decoded.csfNight ?? 0, 3.0, accuracy: 0.001)
     }
 
     // ---
@@ -535,12 +536,14 @@ final class BackendAPIHovorkaTests: XCTestCase {
     func testSuggestion_decodesRatioFields() throws {
         let json = suggestionJSON(windows: """
         {"mealWindow":"BREAKFAST","proposedIsf":2.1,"currentIsf":2.0,"hasData":true,"weightedSamples":5.0,
-         "currentGramsPerUnit":10.0,"proposedGramsPerUnit":8.0,"ratioHasData":true,"ratioSamples":6}
+         "currentGramsPerUnit":10.0,"proposedGramsPerUnit":8.0,"currentCsf":2.0,"proposedCsf":2.5,"ratioHasData":true,"ratioSamples":6}
         """)
         let s = try decoder.decode(BackendAPI.IsfMealWindowSuggestion.self, from: json)
         let w = try XCTUnwrap(s.windows.first)
         XCTAssertEqual(w.proposedGramsPerUnit, 8.0)
         XCTAssertEqual(w.currentGramsPerUnit, 10.0)
+        XCTAssertEqual(w.proposedCsf, 2.5)
+        XCTAssertEqual(w.currentCsf, 2.0)
         XCTAssertEqual(w.ratioSamples, 6)
         XCTAssertTrue(w.hasRatioProposal)
         XCTAssertTrue(w.hasIsfProposal)
@@ -559,7 +562,7 @@ final class BackendAPIHovorkaTests: XCTestCase {
     func testSuggestion_ratioOnlyWindowIsAProposalLine() throws {
         let json = suggestionJSON(windows: """
         {"mealWindow":"DINNER","proposedIsf":null,"currentIsf":2.0,"hasData":false,"weightedSamples":0,
-         "currentGramsPerUnit":10.0,"proposedGramsPerUnit":9.0,"ratioHasData":true,"ratioSamples":4}
+         "currentGramsPerUnit":10.0,"proposedGramsPerUnit":9.0,"currentCsf":2.0,"proposedCsf":2.2,"ratioHasData":true,"ratioSamples":4}
         """)
         let s = try decoder.decode(BackendAPI.IsfMealWindowSuggestion.self, from: json)
         XCTAssertFalse(s.windows[0].hasIsfProposal)
@@ -578,25 +581,38 @@ final class BackendAPIHovorkaTests: XCTestCase {
     func testRatioTextWithoutCurrentShowsTheProposal() throws {
         let w = try singleWindow("""
         {"mealWindow":"BREAKFAST","proposedIsf":null,"currentIsf":2.0,"hasData":false,"weightedSamples":0,
-         "proposedGramsPerUnit":14.0,"ratioHasData":true,"ratioSamples":3}
+         "proposedGramsPerUnit":14.0,"proposedCsf":1.43,"ratioHasData":true,"ratioSamples":3}
         """)
-        XCTAssertEqual(w.ratioText, "Ratio — → 14.0 g/U")
+        XCTAssertEqual(w.ratioText, "Carb coefficient — → 1.43")
     }
 
     func testRatioTextWithCurrentShowsCurrentToProposed() throws {
         let w = try singleWindow("""
         {"mealWindow":"BREAKFAST","proposedIsf":null,"currentIsf":2.0,"hasData":false,"weightedSamples":0,
-         "currentGramsPerUnit":10.0,"proposedGramsPerUnit":8.0,"ratioHasData":true,"ratioSamples":5}
+         "currentGramsPerUnit":10.0,"proposedGramsPerUnit":8.0,"currentCsf":2.0,"proposedCsf":2.5,"ratioHasData":true,"ratioSamples":5}
         """)
-        XCTAssertEqual(w.ratioText, "Ratio 10.0 → 8.0 g/U")
+        XCTAssertEqual(w.ratioText, "Carb coefficient 2.00 → 2.50")
     }
 
     func testRatioTextWithoutProposalShowsTheCurrent() throws {
         let w = try singleWindow("""
         {"mealWindow":"LUNCH","proposedIsf":2.1,"currentIsf":2.0,"hasData":true,"weightedSamples":4,
-         "currentGramsPerUnit":10.0,"proposedGramsPerUnit":null,"ratioHasData":false,"ratioSamples":1}
+         "currentGramsPerUnit":10.0,"proposedGramsPerUnit":null,"currentCsf":2.0,"proposedCsf":null,"ratioHasData":false,"ratioSamples":1}
         """)
-        XCTAssertEqual(w.ratioText, "Ratio 10.0 g/U")
+        XCTAssertEqual(w.ratioText, "Carb coefficient 2.00")
+    }
+
+    func testWindowProposal_summary_showsCoefficient() throws {
+        let w = try singleWindow("""
+        {"mealWindow":"BREAKFAST","proposedIsf":null,"currentIsf":2.0,"hasData":false,"weightedSamples":0,
+         "currentCsf":2.0,"proposedCsf":1.82,"ratioHasData":true,"ratioSamples":5}
+        """)
+        XCTAssertEqual(w.ratioText, "Carb coefficient 2.00 → 1.82")
+        let n = try singleWindow("""
+        {"mealWindow":"BREAKFAST","proposedIsf":null,"currentIsf":2.0,"hasData":false,"weightedSamples":0,
+         "currentCsf":2.0,"ratioHasData":false}
+        """)
+        XCTAssertEqual(n.ratioText, "Carb coefficient 2.00")
     }
 
     func testIsfTextWithProposalShowsCurrentToProposed() throws {

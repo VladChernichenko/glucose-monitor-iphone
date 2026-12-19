@@ -210,8 +210,8 @@ enum BackendAPI {
         BackendDate.parse(s)
     }
 
-    /// COB tuning. `gramsPerUnitBreakfast` ... `gramsPerUnitNight` are the insulin-to-carb ratios
-    /// (grams per unit), one per meal window.
+    /// COB tuning. `csfBreakfast` ... `csfNight` are the carb coefficients; `gramsPerUnit*` is the
+    /// calculated carb ratio (read-only).
     /// `bodyWeightKg` scales the Hovorka volume of distribution (VG = 0.16 * kg)
     /// and non-insulin-dependent utilisation (F01 = 0.0097 × kg). Nil -> backend uses population default 70 kg.
     struct COBSettings: Codable {
@@ -231,16 +231,51 @@ enum BackendAPI {
         var targetGlucoseMmol: Double? = nil
         /// Rescue carbs in grams (5-40). Nil = not sent, so the backend keeps its stored value (default 15).
         var rescueCarbsG: Int? = nil
-        /// Insulin-to-carb ratio for 05:00-11:00, grams of carbohydrate per unit (3-30). Nil = not set;
-        /// the backend refuses to dose for this window. Nil is omitted on encode, so a save cannot
-        /// clear a ratio the server already stored.
+        /// Carb coefficient (mmol/L per 10 g, 0.2-10) per meal window. Nil = not sent, so the backend
+        /// keeps its stored value.
+        var csfBreakfast: Double? = nil
+        var csfLunch: Double? = nil
+        var csfDinner: Double? = nil
+        var csfNight: Double? = nil
+        /// Calculated carb ratio (grams per unit) per window, as the backend derives it from ISF and the
+        /// coefficient. Read-only: decoded, never encoded.
         var gramsPerUnitBreakfast: Double? = nil
-        /// Insulin-to-carb ratio for 11:00-16:00 (grams per unit). Nil = not set; the backend refuses to dose for this window.
         var gramsPerUnitLunch: Double? = nil
-        /// Insulin-to-carb ratio for 16:00-22:00 (grams per unit). Nil = not set; the backend refuses to dose for this window.
         var gramsPerUnitDinner: Double? = nil
-        /// Insulin-to-carb ratio for 22:00-05:00 (grams per unit). Nil = not set; the backend refuses to dose for this window.
         var gramsPerUnitNight: Double? = nil
+
+        enum CodingKeys: String, CodingKey {
+            case isf, carbHalfLife, maxCOBDuration, bodyWeightKg
+            case isfBreakfast, isfLunch, isfDinner, isfNight
+            case targetGlucoseMmol, rescueCarbsG
+            case csfBreakfast, csfLunch, csfDinner, csfNight
+            case gramsPerUnitBreakfast, gramsPerUnitLunch, gramsPerUnitDinner, gramsPerUnitNight
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(isf, forKey: .isf)
+            try c.encode(carbHalfLife, forKey: .carbHalfLife)
+            try c.encode(maxCOBDuration, forKey: .maxCOBDuration)
+            try c.encodeIfPresent(bodyWeightKg, forKey: .bodyWeightKg)
+            try c.encodeIfPresent(isfBreakfast, forKey: .isfBreakfast)
+            try c.encodeIfPresent(isfLunch, forKey: .isfLunch)
+            try c.encodeIfPresent(isfDinner, forKey: .isfDinner)
+            try c.encodeIfPresent(isfNight, forKey: .isfNight)
+            try c.encodeIfPresent(targetGlucoseMmol, forKey: .targetGlucoseMmol)
+            try c.encodeIfPresent(rescueCarbsG, forKey: .rescueCarbsG)
+            try c.encodeIfPresent(csfBreakfast, forKey: .csfBreakfast)
+            try c.encodeIfPresent(csfLunch, forKey: .csfLunch)
+            try c.encodeIfPresent(csfDinner, forKey: .csfDinner)
+            try c.encodeIfPresent(csfNight, forKey: .csfNight)
+            // gramsPerUnit* is calculated by the backend; never sent.
+        }
+
+        /// Live preview of the calculated ratio: 10 x ISF / CSF. Nil without a usable coefficient.
+        static func calculatedRatio(isf: Double, csf: Double?) -> Double? {
+            guard let csf, csf > 0, isf > 0 else { return nil }
+            return 10 * isf / csf
+        }
     }
 
     struct PredictionFactors: Decodable {
@@ -845,11 +880,13 @@ enum BackendAPI {
             let proposedGramsPerUnit: Double?
             let ratioHasData: Bool?
             let ratioSamples: Int?
+            let currentCsf: Double?
+            let proposedCsf: Double?
 
             var id: String { mealWindow }
 
             var hasIsfProposal: Bool { hasData && proposedIsf != nil }
-            var hasRatioProposal: Bool { ratioHasData == true && proposedGramsPerUnit != nil }
+            var hasRatioProposal: Bool { ratioHasData == true && proposedCsf != nil }
 
             /// The card's ISF line: "current → proposed", the current value alone, or nil when there
             /// is nothing to show. A proposal always shows, since Apply writes it.
@@ -865,11 +902,11 @@ enum BackendAPI {
             /// The card's carb-ratio line, like `isfText`. With no single ratio set the backend sends
             /// no current value; the proposal still shows, since Apply writes it.
             var ratioText: String? {
-                if hasRatioProposal, let prop = proposedGramsPerUnit {
-                    if let cur = currentGramsPerUnit { return String(format: "Ratio %.1f → %.1f g/U", cur, prop) }
-                    return String(format: "Ratio — → %.1f g/U", prop)
+                if hasRatioProposal, let prop = proposedCsf {
+                    if let cur = currentCsf { return String(format: "Carb coefficient %.2f → %.2f", cur, prop) }
+                    return String(format: "Carb coefficient — → %.2f", prop)
                 }
-                if let cur = currentGramsPerUnit { return String(format: "Ratio %.1f g/U", cur) }
+                if let cur = currentCsf { return String(format: "Carb coefficient %.2f", cur) }
                 return nil
             }
 
@@ -893,7 +930,8 @@ enum BackendAPI {
             let byKey = Dictionary(uniqueKeysWithValues: windows.map { ($0.mealWindow, $0) })
             return order.map { key in
                 byKey[key] ?? WindowProposal(mealWindow: key, proposedIsf: nil, currentIsf: nil, hasData: false, weightedSamples: nil,
-                                       currentGramsPerUnit: nil, proposedGramsPerUnit: nil, ratioHasData: nil, ratioSamples: nil)
+                                       currentGramsPerUnit: nil, proposedGramsPerUnit: nil, ratioHasData: nil, ratioSamples: nil,
+                                       currentCsf: nil, proposedCsf: nil)
             }
         }
     }
