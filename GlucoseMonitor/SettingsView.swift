@@ -164,6 +164,18 @@ struct SettingsView: View {
                             if let message = rescueError {
                                 Text(message).font(.footnote).foregroundStyle(.red)
                             }
+
+                            NavigationLink {
+                                InsulinPreferencesDetailView(onChange: refreshSummaries)
+                                    .reservesTabBarSpace()
+                            } label: {
+                                SettingsIconRow(
+                                    icon: "syringe.fill",
+                                    color: .orange,
+                                    title: "Insulin Preferences",
+                                    value: insulinSummary
+                                )
+                            }
                         }
 
                         Section("Breakfast · 05:00 – 11:00") {
@@ -259,9 +271,15 @@ struct SettingsView: View {
                         }
 
                         Section {
-                            Button("Save") {
+                            Button {
                                 Task { await saveCalculationSettings() }
+                            } label: {
+                                Text("Save").frame(maxWidth: .infinity)
                             }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.large)
+                            .listRowBackground(Color.clear)
+                            .listRowInsets(EdgeInsets())
                             .disabled(!CalculationSettingsSaveRule.canSave(
                                 settingsLoaded: settingsLoaded,
                                 isSaving: isSavingCalculations,
@@ -286,21 +304,15 @@ struct SettingsView: View {
                                     .foregroundStyle(calculationStatus.hasPrefix("OK") ? .green : .red)
                             }
 
-                            NavigationLink {
-                                InsulinPreferencesDetailView(onChange: refreshSummaries)
-                                    .reservesTabBarSpace()
-                            } label: {
-                                SettingsIconRow(
-                                    icon: "syringe.fill",
-                                    color: .orange,
-                                    title: "Insulin Preferences",
-                                    value: insulinSummary
-                                )
-                            }
-
-                            Button("Sign Out", role: .destructive) {
+                            Button(role: .destructive) {
                                 Task { await appState.logout() }
+                            } label: {
+                                Text("Sign Out").frame(maxWidth: .infinity)
                             }
+                            .buttonStyle(.bordered)
+                            .controlSize(.large)
+                            .listRowBackground(Color.clear)
+                            .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 0, trailing: 0))
                         }
                     }
                 }
