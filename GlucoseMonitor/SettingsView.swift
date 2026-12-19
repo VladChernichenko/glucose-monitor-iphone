@@ -864,20 +864,6 @@ private struct InsulinPreferencesDetailView: View {
             }
 
             Section {
-                Toggle("Daily Injection Time", isOn: $injectionTimeEnabled)
-                if injectionTimeEnabled {
-                    DatePicker(
-                        "Time",
-                        selection: $injectionTime,
-                        displayedComponents: [.hourAndMinute]
-                    )
-                }
-            } footer: {
-                Text("Used for long-acting insulin reminders and IOB calculations.")
-                    .font(.footnote)
-            }
-
-            Section {
                 Button("Save") {
                     Task { await saveInsulinPrefs() }
                 }
