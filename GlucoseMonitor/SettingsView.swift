@@ -147,7 +147,6 @@ struct SettingsView: View {
 
                             SettingsTextRow(
                                 label: "Target Glucose",
-                                subtitle: "\(appState.preferredGlucoseUnit) * \(targetRangeLabel)",
                                 placeholder: targetPlaceholder,
                                 text: $targetText,
                                 keyboard: .decimalPad
