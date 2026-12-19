@@ -698,6 +698,14 @@ final class BackendAPIHovorkaTests: XCTestCase {
             settingsLoaded: true, isSaving: false, targetError: nil, rescueError: "Rescue carbs must be 5-40 g."))
     }
 
+    /// After a successful load or save, Save stays off until something on screen changes.
+    func testSaveGate_staysOffWithNoUnsavedChanges() {
+        XCTAssertFalse(CalculationSettingsSaveRule.canSave(
+            settingsLoaded: true, isSaving: false, targetError: nil, rescueError: nil, hasChanges: false))
+        XCTAssertTrue(CalculationSettingsSaveRule.canSave(
+            settingsLoaded: true, isSaving: false, targetError: nil, rescueError: nil, hasChanges: true))
+    }
+
     func testLoadFailureNote_showsOnlyWhileNothingHasLoaded() {
         XCTAssertTrue(CalculationSettingsSaveRule.showsLoadFailure(settingsLoaded: false, lastLoadFailed: true))
         XCTAssertFalse(CalculationSettingsSaveRule.showsLoadFailure(settingsLoaded: false, lastLoadFailed: false),

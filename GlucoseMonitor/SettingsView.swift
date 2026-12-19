@@ -82,8 +82,10 @@ struct SettingsView: View {
     )
     @State private var targetText = ""
     @State private var rescueText = ""
-    @State private var calculationStatus = ""
+    @State private var saveError: String?
     @State private var isSavingCalculations = false
+    /// What was last loaded or saved; Save is off while the screen still matches it.
+    @State private var savedSnapshot: String?
     /// True once a settings fetch has succeeded for the signed-in user. Until then `cobSettings`
     /// holds the placeholder above, so Save stays off.
     @State private var settingsLoaded = false
@@ -134,7 +136,10 @@ struct SettingsView: View {
                                     forKey: GlucoseMonitorAPI.StorageKey.glucoseDisplayUnit
                                 )
                                 appState.setPreferredGlucoseUnit(newValue)
-                                syncTargetFields()  // re-show the stored target in the new unit
+                                // Re-show the stored target in the new unit; a reformat alone isn't an edit.
+                                let wasClean = currentSnapshot == savedSnapshot
+                                syncTargetFields()
+                                if wasClean { savedSnapshot = currentSnapshot }
                             }
 
                             SettingsNumericRow(
@@ -283,7 +288,8 @@ struct SettingsView: View {
                                 settingsLoaded: settingsLoaded,
                                 isSaving: isSavingCalculations,
                                 targetError: targetError,
-                                rescueError: rescueError
+                                rescueError: rescueError,
+                                hasChanges: currentSnapshot != savedSnapshot
                             ))
 
                             if CalculationSettingsSaveRule.showsLoadFailure(
@@ -295,12 +301,6 @@ struct SettingsView: View {
                                 Button("Retry") {
                                     Task { await loadCalculationSettings() }
                                 }
-                            }
-
-                            if !calculationStatus.isEmpty {
-                                Text(calculationStatus)
-                                    .font(.footnote)
-                                    .foregroundStyle(calculationStatus.hasPrefix("OK") ? .green : .red)
                             }
 
                             Button(role: .destructive) {
@@ -333,6 +333,14 @@ struct SettingsView: View {
                         settingsLoaded = false
                         settingsLoadFailed = false
                     }
+                }
+                .alert(
+                    "Couldn't save settings",
+                    isPresented: Binding(get: { saveError != nil }, set: { if !$0 { saveError = nil } })
+                ) {
+                    Button("OK", role: .cancel) {}
+                } message: {
+                    Text(saveError ?? "")
                 }
                 // Tab opened: jump to the top without a vertical scroll animation.
                 .onChange(of: scrollTopTick) { _ in
@@ -423,6 +431,7 @@ struct SettingsView: View {
         do {
             cobSettings = try await BackendAPI.fetchCOBSettings()
             syncTargetFields()
+            savedSnapshot = currentSnapshot
             settingsLoaded = true
             settingsLoadFailed = false
         } catch {
@@ -472,7 +481,6 @@ struct SettingsView: View {
 
     private func saveCalculationSettings() async {
         isSavingCalculations = true
-        calculationStatus = ""
         defer { isSavingCalculations = false }
         do {
             // Empty/invalid fields stay nil: the backend only overwrites non-null values.
@@ -482,10 +490,18 @@ struct SettingsView: View {
             toSave.rescueCarbsG = Int(rescueText.trimmingCharacters(in: .whitespaces)) ?? cobSettings.rescueCarbsG
             cobSettings = try await BackendAPI.saveCOBSettings(toSave)
             syncTargetFields()
-            calculationStatus = "OK: settings saved."
+            savedSnapshot = currentSnapshot
         } catch {
-            calculationStatus = error.localizedDescription
+            saveError = error.localizedDescription
         }
+    }
+
+    /// The editable calculation settings as shown, for spotting unsaved changes.
+    private var currentSnapshot: String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let json = (try? encoder.encode(cobSettings)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+        return json + "|" + targetText + "|" + rescueText
     }
 
     private func refreshSummaries() {
@@ -1085,8 +1101,9 @@ enum TargetGlucoseInput {
 enum CalculationSettingsSaveRule {
     static let loadFailedMessage = "Couldn't load your settings — pull to retry."
 
-    static func canSave(settingsLoaded: Bool, isSaving: Bool, targetError: String?, rescueError: String?) -> Bool {
-        settingsLoaded && !isSaving && targetError == nil && rescueError == nil
+    static func canSave(settingsLoaded: Bool, isSaving: Bool, targetError: String?, rescueError: String?,
+                        hasChanges: Bool = true) -> Bool {
+        settingsLoaded && !isSaving && hasChanges && targetError == nil && rescueError == nil
     }
 
     /// Once a load has succeeded the screen shows the user's own values, so a failed refresh after
