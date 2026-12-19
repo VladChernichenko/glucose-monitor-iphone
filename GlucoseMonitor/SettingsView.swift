@@ -157,7 +157,6 @@ struct SettingsView: View {
                             }
                             SettingsTextRow(
                                 label: "Rescue Carbs",
-                                subtitle: "g * \(TargetGlucoseInput.rescueRange.lowerBound)-\(TargetGlucoseInput.rescueRange.upperBound)",
                                 placeholder: "\(TargetGlucoseInput.defaultRescueCarbs)",
                                 text: $rescueText,
                                 keyboard: .numberPad
