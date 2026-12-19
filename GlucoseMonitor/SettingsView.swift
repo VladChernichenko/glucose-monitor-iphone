@@ -175,17 +175,18 @@ struct SettingsView: View {
                                 value: isfBreakfastBinding,
                                 fractionDigits: 1...2
                             )
-                            SettingsNumericRow(
+                            SettingsOptionalNumericRow(
                                 label: "Carb coefficient",
                                 subtitle: "mmol/L per 10 g",
-                                placeholder: "2.0",
+                                placeholder: "Not set",
                                 value: csfBreakfastBinding,
                                 fractionDigits: 1...2
                             )
                             SettingsReadOnlyRow(
                                 label: "Carb ratio",
                                 subtitle: "grams per unit",
-                                text: ratioPreview(csf: cobSettings.csfBreakfast, windowIsf: cobSettings.isfBreakfast)
+                                text: ratioDisplay(csf: cobSettings.csfBreakfast, windowIsf: cobSettings.isfBreakfast).text,
+                                warning: ratioDisplay(csf: cobSettings.csfBreakfast, windowIsf: cobSettings.isfBreakfast).outsideEnvelope
                             )
                         }
 
@@ -197,17 +198,18 @@ struct SettingsView: View {
                                 value: isfLunchBinding,
                                 fractionDigits: 1...2
                             )
-                            SettingsNumericRow(
+                            SettingsOptionalNumericRow(
                                 label: "Carb coefficient",
                                 subtitle: "mmol/L per 10 g",
-                                placeholder: "2.0",
+                                placeholder: "Not set",
                                 value: csfLunchBinding,
                                 fractionDigits: 1...2
                             )
                             SettingsReadOnlyRow(
                                 label: "Carb ratio",
                                 subtitle: "grams per unit",
-                                text: ratioPreview(csf: cobSettings.csfLunch, windowIsf: cobSettings.isfLunch)
+                                text: ratioDisplay(csf: cobSettings.csfLunch, windowIsf: cobSettings.isfLunch).text,
+                                warning: ratioDisplay(csf: cobSettings.csfLunch, windowIsf: cobSettings.isfLunch).outsideEnvelope
                             )
                         }
 
@@ -219,17 +221,18 @@ struct SettingsView: View {
                                 value: isfDinnerBinding,
                                 fractionDigits: 1...2
                             )
-                            SettingsNumericRow(
+                            SettingsOptionalNumericRow(
                                 label: "Carb coefficient",
                                 subtitle: "mmol/L per 10 g",
-                                placeholder: "2.0",
+                                placeholder: "Not set",
                                 value: csfDinnerBinding,
                                 fractionDigits: 1...2
                             )
                             SettingsReadOnlyRow(
                                 label: "Carb ratio",
                                 subtitle: "grams per unit",
-                                text: ratioPreview(csf: cobSettings.csfDinner, windowIsf: cobSettings.isfDinner)
+                                text: ratioDisplay(csf: cobSettings.csfDinner, windowIsf: cobSettings.isfDinner).text,
+                                warning: ratioDisplay(csf: cobSettings.csfDinner, windowIsf: cobSettings.isfDinner).outsideEnvelope
                             )
                         }
 
@@ -241,17 +244,18 @@ struct SettingsView: View {
                                 value: isfNightBinding,
                                 fractionDigits: 1...2
                             )
-                            SettingsNumericRow(
+                            SettingsOptionalNumericRow(
                                 label: "Carb coefficient",
                                 subtitle: "mmol/L per 10 g",
-                                placeholder: "2.0",
+                                placeholder: "Not set",
                                 value: csfNightBinding,
                                 fractionDigits: 1...2
                             )
                             SettingsReadOnlyRow(
                                 label: "Carb ratio",
                                 subtitle: "grams per unit",
-                                text: ratioPreview(csf: cobSettings.csfNight, windowIsf: cobSettings.isfNight)
+                                text: ratioDisplay(csf: cobSettings.csfNight, windowIsf: cobSettings.isfNight).text,
+                                warning: ratioDisplay(csf: cobSettings.csfNight, windowIsf: cobSettings.isfNight).outsideEnvelope
                             )
                         }
 
@@ -329,42 +333,41 @@ struct SettingsView: View {
         }
     }
 
-    /// Carb coefficient for the breakfast window; a window with none shows 2.0 until edited.
-    private var csfBreakfastBinding: Binding<Double> {
+    /// Carb coefficient for the breakfast window; a window with none shows an empty field until typed.
+    private var csfBreakfastBinding: Binding<Double?> {
         Binding(
-            get: { cobSettings.csfBreakfast ?? 2.0 },
-            set: { cobSettings.csfBreakfast = min(max($0, 0.2), 10) }
+            get: { cobSettings.csfBreakfast },
+            set: { cobSettings.csfBreakfast = $0.map { min(max($0, 0.2), 10) } }
         )
     }
 
-    /// Carb coefficient for the lunch window; a window with none shows 2.0 until edited.
-    private var csfLunchBinding: Binding<Double> {
+    /// Carb coefficient for the lunch window; a window with none shows an empty field until typed.
+    private var csfLunchBinding: Binding<Double?> {
         Binding(
-            get: { cobSettings.csfLunch ?? 2.0 },
-            set: { cobSettings.csfLunch = min(max($0, 0.2), 10) }
+            get: { cobSettings.csfLunch },
+            set: { cobSettings.csfLunch = $0.map { min(max($0, 0.2), 10) } }
         )
     }
 
-    /// Carb coefficient for the dinner window; a window with none shows 2.0 until edited.
-    private var csfDinnerBinding: Binding<Double> {
+    /// Carb coefficient for the dinner window; a window with none shows an empty field until typed.
+    private var csfDinnerBinding: Binding<Double?> {
         Binding(
-            get: { cobSettings.csfDinner ?? 2.0 },
-            set: { cobSettings.csfDinner = min(max($0, 0.2), 10) }
+            get: { cobSettings.csfDinner },
+            set: { cobSettings.csfDinner = $0.map { min(max($0, 0.2), 10) } }
         )
     }
 
-    /// Carb coefficient for the night window; a window with none shows 2.0 until edited.
-    private var csfNightBinding: Binding<Double> {
+    /// Carb coefficient for the night window; a window with none shows an empty field until typed.
+    private var csfNightBinding: Binding<Double?> {
         Binding(
-            get: { cobSettings.csfNight ?? 2.0 },
-            set: { cobSettings.csfNight = min(max($0, 0.2), 10) }
+            get: { cobSettings.csfNight },
+            set: { cobSettings.csfNight = $0.map { min(max($0, 0.2), 10) } }
         )
     }
 
-    /// "10 x window ISF / CSF" for the read-only ratio row; the window ISF falls back to the base ISF.
-    private func ratioPreview(csf: Double?, windowIsf: Double?) -> String {
-        guard let ratio = BackendAPI.COBSettings.calculatedRatio(isf: windowIsf ?? cobSettings.isf, csf: csf) else { return "—" }
-        return String(format: "%.1f", ratio)
+    /// The read-only ratio row: calculated 10 x window ISF / CSF, flagged when dosing would be off.
+    private func ratioDisplay(csf: Double?, windowIsf: Double?) -> (text: String, outsideEnvelope: Bool) {
+        BackendAPI.COBSettings.ratioDisplay(csf: csf, windowIsf: windowIsf, baseIsf: cobSettings.isf)
     }
 
     /// Bridges the optional `bodyWeightKg` to the non-optional `Double` expected by `SettingsNumericRow`.
@@ -956,10 +959,41 @@ private struct SettingsNumericRow: View {
     }
 }
 
+private struct SettingsOptionalNumericRow: View {
+    let label: String
+    var subtitle: String?
+    let placeholder: String
+    @Binding var value: Double?
+    var fractionDigits: ClosedRange<Int> = 0...2
+
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+            TextField(
+                placeholder,
+                value: $value,
+                format: .number.precision(.fractionLength(fractionDigits))
+            )
+            .keyboardType(.decimalPad)
+            .multilineTextAlignment(.trailing)
+            .frame(width: 72)
+        }
+    }
+}
+
 private struct SettingsReadOnlyRow: View {
     let label: String
     var subtitle: String?
     let text: String
+    var warning: Bool = false
 
     var body: some View {
         HStack {
@@ -971,6 +1005,7 @@ private struct SettingsReadOnlyRow: View {
             }
             Spacer()
             Text(text)
+                .foregroundStyle(warning ? Color.red : Color.secondary)
         }
         .foregroundStyle(.secondary)
     }

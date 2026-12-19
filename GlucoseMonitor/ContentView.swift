@@ -637,7 +637,7 @@ struct DashboardView: View {
                     .font(.subheadline.bold())
                 Spacer()
             }
-            Text("Based on your recent data, we suggest refining ISF and carb ratios by time of day. Review and apply, or dismiss for a few days.")
+            Text(BackendAPI.IsfMealWindowSuggestion.introText)
                 .font(.caption)
                 .foregroundStyle(.secondary)
             ForEach(suggestion.allWindowsOrdered) { w in
@@ -646,13 +646,16 @@ struct DashboardView: View {
                         .font(.caption.weight(.medium))
                         .foregroundStyle((w.hasIsfProposal || w.hasRatioProposal) ? .primary : .tertiary)
                     Spacer()
-                    if w.hasIsfProposal || w.hasRatioProposal {
+                    if w.hasIsfProposal || w.hasRatioProposal || w.ratioChangeText != nil {
                         VStack(alignment: .trailing, spacing: 2) {
                             if let isf = w.isfText {
                                 Text(isf)
                             }
                             if let ratio = w.ratioText {
                                 Text(ratio)
+                            }
+                            if let change = w.ratioChangeText {
+                                Text(change)
                             }
                         }
                         .font(.caption.monospacedDigit())

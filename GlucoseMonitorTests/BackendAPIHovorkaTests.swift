@@ -615,6 +615,49 @@ final class BackendAPIHovorkaTests: XCTestCase {
         XCTAssertEqual(n.ratioText, "Carb coefficient 2.00")
     }
 
+    func testRatioChangeTextShowsCalculatedRatioBeforeAndAfter() throws {
+        let w = try singleWindow("""
+        {"mealWindow":"BREAKFAST","proposedIsf":1.2,"currentIsf":1.0,"hasData":true,"weightedSamples":5.0,
+         "currentGramsPerUnit":5.0,"currentCsf":2.0,"impliedGramsPerUnit":6.0,"ratioHasData":false}
+        """)
+        XCTAssertEqual(w.impliedGramsPerUnit, 6.0)
+        XCTAssertEqual(w.ratioChangeText, "Carb ratio 5.0 → 6.0 g/U")
+        let same = try singleWindow("""
+        {"mealWindow":"LUNCH","proposedIsf":null,"currentIsf":1.0,"hasData":false,"weightedSamples":0,
+         "currentGramsPerUnit":5.0,"impliedGramsPerUnit":5.04}
+        """)
+        XCTAssertNil(same.ratioChangeText)
+        let none = try singleWindow("""
+        {"mealWindow":"NIGHT","proposedIsf":null,"currentIsf":1.0,"hasData":false,"weightedSamples":0}
+        """)
+        XCTAssertNil(none.ratioChangeText)
+    }
+
+    func testCardIntroMentionsCoefficientsNotRatios() {
+        XCTAssertTrue(BackendAPI.IsfMealWindowSuggestion.introText.contains("ISF and carb coefficients"))
+        XCTAssertFalse(BackendAPI.IsfMealWindowSuggestion.introText.contains("carb ratios"))
+    }
+
+    func testRatioDisplay() {
+        typealias C = BackendAPI.COBSettings
+        // window override used: 10 * 1.0 / 2.0 = 5.0 (not the base ISF 3.0)
+        XCTAssertEqual(C.ratioDisplay(csf: 2.0, windowIsf: 1.0, baseIsf: 3.0).text, "5.0")
+        // nil override -> base ISF: 10 * 3.0 / 2.0 = 15.0
+        XCTAssertEqual(C.ratioDisplay(csf: 2.0, windowIsf: nil, baseIsf: 3.0).text, "15.0")
+        XCTAssertEqual(C.windowRatio(csf: 2.0, windowIsf: nil, baseIsf: 3.0) ?? 0, 15.0, accuracy: 1e-9)
+        // no coefficient -> no ratio
+        XCTAssertEqual(C.ratioDisplay(csf: nil, windowIsf: 1.0, baseIsf: 3.0).text, "—")
+        XCTAssertNil(C.windowRatio(csf: nil, windowIsf: 1.0, baseIsf: 3.0))
+        XCTAssertFalse(C.ratioDisplay(csf: nil, windowIsf: 1.0, baseIsf: 3.0).outsideEnvelope)
+        // envelope 3-30
+        XCTAssertFalse(C.ratioDisplay(csf: 2.0, windowIsf: 0.6, baseIsf: 3.0).outsideEnvelope)   // 3.0
+        XCTAssertFalse(C.ratioDisplay(csf: 2.0, windowIsf: 6.0, baseIsf: 3.0).outsideEnvelope)   // 30.0
+        let low = C.ratioDisplay(csf: 2.0, windowIsf: 0.5, baseIsf: 3.0)                          // 2.5
+        XCTAssertTrue(low.outsideEnvelope)
+        XCTAssertEqual(low.text, "2.5 — outside 3–30, dosing off")
+        XCTAssertTrue(C.ratioDisplay(csf: 0.2, windowIsf: 1.0, baseIsf: 3.0).outsideEnvelope)    // 50
+    }
+
     func testIsfTextWithProposalShowsCurrentToProposed() throws {
         let w = try singleWindow("""
         {"mealWindow":"BREAKFAST","proposedIsf":2.1,"currentIsf":2.0,"hasData":true,"weightedSamples":5.0}

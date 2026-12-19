@@ -276,6 +276,20 @@ enum BackendAPI {
             guard let csf, csf > 0, isf > 0 else { return nil }
             return 10 * isf / csf
         }
+
+        /// The calculated ratio of a window: 10 x (window ISF, else the base ISF) / CSF. Nil without a usable coefficient.
+        static func windowRatio(csf: Double?, windowIsf: Double?, baseIsf: Double) -> Double? {
+            calculatedRatio(isf: windowIsf ?? baseIsf, csf: csf)
+        }
+
+        /// Settings ratio row: "x.x", "—" without a ratio, or "x.x — outside 3–30, dosing off" (flagged) when
+        /// the backend would refuse to dose with it.
+        static func ratioDisplay(csf: Double?, windowIsf: Double?, baseIsf: Double) -> (text: String, outsideEnvelope: Bool) {
+            guard let ratio = windowRatio(csf: csf, windowIsf: windowIsf, baseIsf: baseIsf) else { return ("—", false) }
+            let outside = ratio < 3 - 1e-9 || ratio > 30 + 1e-9
+            let text = String(format: "%.1f", ratio)
+            return outside ? (text + " — outside 3–30, dosing off", true) : (text, false)
+        }
     }
 
     struct PredictionFactors: Decodable {
@@ -870,6 +884,8 @@ enum BackendAPI {
         let cadenceDays: Int?
         let nextEligibleAt: Date?
 
+        static let introText = "Based on your recent data, we suggest refining ISF and carb coefficients by time of day. Review and apply, or dismiss for a few days."
+
         struct WindowProposal: Decodable, Identifiable {
             let mealWindow: String
             let proposedIsf: Double?
@@ -882,6 +898,8 @@ enum BackendAPI {
             let ratioSamples: Int?
             let currentCsf: Double?
             let proposedCsf: Double?
+            /// The g/U this window will have after Apply (10 x ISF / CSF); nil without a coefficient.
+            let impliedGramsPerUnit: Double?
 
             var id: String { mealWindow }
 
@@ -910,6 +928,13 @@ enum BackendAPI {
                 return nil
             }
 
+            /// "Carb ratio x → y g/U" when Apply changes the calculated ratio; nil when it stays the same.
+            var ratioChangeText: String? {
+                guard let cur = currentGramsPerUnit, let imp = impliedGramsPerUnit else { return nil }
+                let a = String(format: "%.1f", cur), b = String(format: "%.1f", imp)
+                return a == b ? nil : "Carb ratio \(a) → \(b) g/U"
+            }
+
             var displayName: String {
                 switch mealWindow {
                 case "BREAKFAST": return "Breakfast"
@@ -931,7 +956,7 @@ enum BackendAPI {
             return order.map { key in
                 byKey[key] ?? WindowProposal(mealWindow: key, proposedIsf: nil, currentIsf: nil, hasData: false, weightedSamples: nil,
                                        currentGramsPerUnit: nil, proposedGramsPerUnit: nil, ratioHasData: nil, ratioSamples: nil,
-                                       currentCsf: nil, proposedCsf: nil)
+                                       currentCsf: nil, proposedCsf: nil, impliedGramsPerUnit: nil)
             }
         }
     }
