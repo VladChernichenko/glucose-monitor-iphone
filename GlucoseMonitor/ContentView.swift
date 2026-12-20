@@ -496,6 +496,8 @@ struct DashboardView: View {
     @State private var showLongActing = false
     @State private var showActivity = false
     @State private var showTwinForecast = false
+    /// The "Low now" / "Treating low" banner that was tapped; set, the treating-low sheet is up.
+    @State private var treatingLowStrip: WatchStrip?
     @State private var noteToEdit: BackendAPI.GlucoseNote?
     @State private var isfSuggestion: BackendAPI.IsfMealWindowSuggestion?
     @State private var isfSuggestionBusy = false
@@ -518,7 +520,11 @@ struct DashboardView: View {
                                 TimelineView(.periodic(from: .now, by: 15)) { context in
                                     if let strip = appState.watchStrip(at: context.date) {
                                         WatchStripView(strip: strip, unit: appState.preferredGlucoseUnit) {
-                                            withAnimation { proxy.scrollTo("forecastChart", anchor: .top) }
+                                            if TreatingLow.opens(strip) {
+                                                treatingLowStrip = strip
+                                            } else {
+                                                withAnimation { proxy.scrollTo("forecastChart", anchor: .top) }
+                                            }
                                         }
                                     }
                                 }
@@ -575,6 +581,13 @@ struct DashboardView: View {
             .sheet(isPresented: $showTwinForecast) {
                 NavigationStack { TwinForecastView() }
                     .environmentObject(appState)
+            }
+            .sheet(isPresented: Binding(get: { treatingLowStrip != nil },
+                                        set: { if !$0 { treatingLowStrip = nil } })) {
+                if let strip = treatingLowStrip {
+                    TreatingLowSheet(initialStrip: strip)
+                        .environmentObject(appState)
+                }
             }
             .sheet(item: $noteToEdit) { note in
                 if note.isLongActing {
