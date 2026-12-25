@@ -362,6 +362,39 @@ enum BackendAPI {
         let sickMode: SickModeStatus?
         /// Delayed protein glucose (gluconeogenesis) starting within the forecast; nil when none.
         let lateProteinRise: LateProteinRise?
+        /// Whether the forecast is reliable enough to show; nil when the backend didn't judge it (older
+        /// backend, check switched off, malformed): the forecast then shows as before.
+        let forecastReliability: ForecastReliability?
+
+        /// The backend's verdict on this forecast. `shown == false`: the dashboard hides the forecast line,
+        /// its 2 h / 4 h numbers and the late-protein note, and stretches the chart over the history.
+        struct ForecastReliability: Decodable, Equatable {
+            enum Reason: String, Decodable {
+                case unexplainedChange = "UNEXPLAINED_CHANGE", reboundAfterLow = "REBOUND_AFTER_LOW"
+                case modelsDisagree = "MODELS_DISAGREE", unknown
+                init(from decoder: Decoder) throws {
+                    self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+                }
+            }
+            let shown: Bool
+            let score: Double
+            let reasons: [Reason]
+
+            enum CodingKeys: String, CodingKey { case shown, score, reasons }
+
+            init(shown: Bool, score: Double, reasons: [Reason]) {
+                self.shown = shown
+                self.score = score
+                self.reasons = reasons
+            }
+
+            init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                shown = try c.decode(Bool.self, forKey: .shown)
+                score = (try? c.decodeIfPresent(Double.self, forKey: .score)) ?? 0
+                reasons = (try? c.decodeIfPresent([Reason].self, forKey: .reasons)) ?? []
+            }
+        }
 
         struct LateProteinRise: Decodable {
             let onsetAt: Date
@@ -390,6 +423,7 @@ enum BackendAPI {
             case activeCarbsOnBoard, activeInsulinOnBoard, twoHourPrediction, fourHourPrediction
             case eightHourPrediction
             case predictionTrend, confidence, factors, predictionPath, watch, sickMode, lateProteinRise
+            case forecastReliability
         }
 
         init(from decoder: Decoder) throws {
@@ -406,6 +440,7 @@ enum BackendAPI {
             watch = try? c.decodeIfPresent(WatchStrip.self, forKey: .watch)
             sickMode = try? c.decodeIfPresent(SickModeStatus.self, forKey: .sickMode)
             lateProteinRise = try? c.decodeIfPresent(LateProteinRise.self, forKey: .lateProteinRise)
+            forecastReliability = try? c.decodeIfPresent(ForecastReliability.self, forKey: .forecastReliability)
         }
 
         private static func decodeFlexible(
