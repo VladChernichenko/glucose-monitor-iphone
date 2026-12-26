@@ -345,6 +345,13 @@ final class WatchStripTests: XCTestCase {
         XCTAssertTrue(a.forecastHidden)
         XCTAssertEqual(a.forecastHiddenCaption,
                        "No forecast yet: the app is still getting to know you. It starts after about 20 checked forecasts.")
+        XCTAssertTrue(a.forecastHiddenWhileLearning)
+    }
+
+    func testOtherReasonsHideTheLiveForecastButNotAMealBeingEntered() throws {
+        let a = try app(reliability: #"{"shown":false,"score":0.0,"reasons":["UNEXPLAINED_CHANGE"]}"#)
+        XCTAssertTrue(a.forecastHiddenAsUnreliable)
+        XCTAssertFalse(a.forecastHiddenWhileLearning)
     }
 
     func testStaleDataHidesTheForecastWithoutTheReliabilityCaption() throws {

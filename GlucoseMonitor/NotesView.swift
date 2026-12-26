@@ -582,6 +582,7 @@ struct NoteEditorSheet: View {
         VStack(spacing: 6) {
             HStack(spacing: 0) {
                 forecastCell(label: "Now", value: cur)
+                if !appState.forecastHiddenWhileLearning {
                 forecastArrow()
                 forecastCell(label: "2 h",  value: calc?.twoHourPrediction)
                 forecastArrow()
@@ -589,6 +590,7 @@ struct NoteEditorSheet: View {
                 if calc?.eightHourPrediction != nil {
                     forecastArrow()
                     forecastCell(label: "8 h", value: calc?.eightHourPrediction)
+                }
                 }
             }
             .padding(.vertical, 4)
