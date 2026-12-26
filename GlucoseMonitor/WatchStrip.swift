@@ -19,6 +19,12 @@ extension AppState {
         calculations?.forecastReliability?.shown == false
     }
 
+    /// The app doesn't know the user well enough yet to forecast them at all, not even a meal being
+    /// entered (that what-if forecast carries no verdict of its own, so it goes by the live one).
+    var forecastHiddenWhileLearning: Bool {
+        forecastHiddenAsUnreliable && calculations?.forecastReliability?.reasons.contains(.learning) == true
+    }
+
     /// No forecast on the dashboard, for either reason: the chart then spans the history alone.
     var forecastHidden: Bool { forecastHiddenForStaleData || forecastHiddenAsUnreliable }
 

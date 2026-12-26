@@ -818,7 +818,8 @@ struct DashboardView: View {
                     HStack(alignment: .top, spacing: 14) {
                         VStack(alignment: .leading, spacing: 8) {
                             glucosePredictionHeadline(current: displayValue, unit: displayUnit, calc: forecastCalc, trendArrow: r.trendArrow, expanded: showExtendedForecast,
-                                                      hideValues: appState.libreDataStale)
+                                                      hideValues: appState.libreDataStale,
+                                                      hideForecast: appState.forecastHiddenAsUnreliable)
                                 .minimumScaleFactor(0.55)
                                 .lineLimit(1)
                                 .animation(.easeInOut(duration: 0.2), value: showExtendedForecast)
@@ -900,7 +901,8 @@ struct DashboardView: View {
                                 current: convertGlucose(manual.value, from: "mmol/L", to: displayUnit),
                                 unit: displayUnit,
                                 calc: forecastCalc,
-                                expanded: showExtendedForecast
+                                expanded: showExtendedForecast,
+                                hideForecast: appState.forecastHiddenAsUnreliable
                             )
                             .minimumScaleFactor(0.55)
                             .lineLimit(1)
@@ -955,7 +957,7 @@ struct DashboardView: View {
 
     @ViewBuilder
     private func glucosePredictionHeadline(current: Double, unit: String, calc: BackendAPI.GlucoseCalculationsResponse?, trendArrow: String? = nil, expanded: Bool = false,
-                                           hideValues: Bool = false) -> some View {
+                                           hideValues: Bool = false, hideForecast: Bool = false) -> some View {
         let unitStr = unitLabel(unit)
         let fourHour = calc?.predictionPath?.last?.predictedGlucose
         let trendArrowDisplay = hideValues ? "\u{2192}"
@@ -963,7 +965,7 @@ struct DashboardView: View {
         // Stale data (hideValues): show placeholders, never an old reading or a forecast built on it.
         let currentText = hideValues ? "--" : formatGlucose(current, unit: unit)
 
-        if let calc {
+        if let calc, !hideForecast {
             // Tap switches the single forecast slot between 2h and 4h (same position),
             // so high 2-digit values never get truncated by trying to show both at once.
             let showFour = expanded && fourHour != nil
