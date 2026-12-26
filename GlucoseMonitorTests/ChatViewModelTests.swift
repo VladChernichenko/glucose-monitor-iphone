@@ -181,9 +181,50 @@ final class ChatViewModelTests: XCTestCase {
         let vm = makeVM(fake)
         await vm.loadInitial()
         XCTAssertNil(vm.hitRateLabel)
-        fake.hitRate = .success(.init(hits: 1, checks: 1, percent: 100.0))
+        fake.hitRate = .success(.init(hits: 20, checks: 20, percent: 100.0, minChecks: 20))
         await vm.send(text: "5u", photoJPEG: nil)
         XCTAssertEqual(vm.hitRateLabel, "Twin 100%")
+    }
+
+    /// Dec 26: a new user's first checks showed "Twin 100%". The new backend sends no percent before 20 checks.
+    func testFewChecksShowLearningNotAPercent() async {
+        let fake = FakeAssistantService()
+        fake.hitRate = .success(.init(hits: 2, checks: 2, percent: nil, minChecks: 20))
+        let vm = makeVM(fake)
+        await vm.loadHitRate()
+        XCTAssertEqual(vm.hitRateLabel, "Twin learning")
+        XCTAssertEqual(vm.hitRateAccessibilityLabel,
+                       "Twin still learning: 2 of 20 forecast checks so far, tap to see past forecasts")
+    }
+
+    /// An older backend sends a percent from the first check and no minChecks: still "learning".
+    func testOlderBackendPercentFromTwoChecksStillLearning() async {
+        let fake = FakeAssistantService()
+        fake.hitRate = .success(.init(hits: 2, checks: 2, percent: 100.0))
+        let vm = makeVM(fake)
+        await vm.loadHitRate()
+        XCTAssertEqual(vm.hitRateLabel, "Twin learning")
+    }
+
+    func testPercentShownFromMinChecks() async {
+        let fake = FakeAssistantService()
+        fake.hitRate = .success(.init(hits: 15, checks: 19, percent: 78.9))
+        let vm = makeVM(fake)
+        await vm.loadHitRate()
+        XCTAssertEqual(vm.hitRateLabel, "Twin learning")
+
+        fake.hitRate = .success(.init(hits: 15, checks: 20, percent: 75.0, minChecks: 20))
+        await vm.loadHitRate()
+        XCTAssertEqual(vm.hitRateLabel, "Twin 75%")
+        XCTAssertEqual(vm.hitRateAccessibilityLabel, "Twin 75% forecast accuracy, tap to see past forecasts")
+    }
+
+    func testHitRateDecodesMinChecks() throws {
+        let json = #"{"hits":2,"checks":2,"percent":null,"minChecks":20}"#.data(using: .utf8)!
+        let r = try JSONDecoder().decode(BackendAPI.AssistantHitRate.self, from: json)
+        XCTAssertEqual(r, .init(hits: 2, checks: 2, percent: nil, minChecks: 20))
+        let old = #"{"hits":2,"checks":2,"percent":100.0}"#.data(using: .utf8)!
+        XCTAssertNil(try JSONDecoder().decode(BackendAPI.AssistantHitRate.self, from: old).minChecks)
     }
 
     // MARK: - History paging

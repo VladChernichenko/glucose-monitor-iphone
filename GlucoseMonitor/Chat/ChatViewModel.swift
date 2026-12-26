@@ -129,10 +129,22 @@ final class ChatViewModel: ObservableObject {
 
     // MARK: Hit rate
 
-    /// "Twin 74%"; nil (pill hidden) until at least one forecast has been checked.
+    /// "Twin 74%" once enough forecasts are checked, "Twin learning" before that; nil (pill hidden) until the
+    /// first check. A percent from one or two checks would read as "100%" and look like proof of accuracy.
     var hitRateLabel: String? {
-        guard let percent = hitRate?.percent else { return nil }
+        guard let rate = hitRate, rate.checks > 0 else { return nil }
+        guard rate.isSettled, let percent = rate.percent else { return "Twin learning" }
         return "Twin \(Int(percent.rounded()))%"
+    }
+
+    /// VoiceOver text for the pill.
+    var hitRateAccessibilityLabel: String? {
+        guard let label = hitRateLabel, let rate = hitRate else { return nil }
+        guard rate.isSettled else {
+            let needed = rate.minChecks ?? BackendAPI.AssistantHitRate.defaultMinChecks
+            return "Twin still learning: \(rate.checks) of \(needed) forecast checks so far, tap to see past forecasts"
+        }
+        return "\(label) forecast accuracy, tap to see past forecasts"
     }
 
     func loadHitRate() async {

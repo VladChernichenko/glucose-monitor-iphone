@@ -173,7 +173,7 @@ struct ChatOverlayView: View {
                     .foregroundStyle(Color.blue)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("\(label) forecast accuracy, tap to see past forecasts")
+            .accessibilityLabel(model.hitRateAccessibilityLabel ?? label)
         }
     }
 
