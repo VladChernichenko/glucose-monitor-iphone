@@ -800,6 +800,8 @@ struct DashboardView: View {
 
     private func compactGlucoseCard(at date: Date) -> some View {
         let calc = appState.calculations
+        // A forecast the backend judged unreliable: the headline shows "Now" alone, no 2 h / 4 h number.
+        let forecastCalc = appState.forecastHiddenAsUnreliable ? nil : calc
         let pre = PreBolusTimer.state(notes: appState.notes, now: date)
         let cobStr = calc.map { String(format: "%.1f g", $0.activeCarbsOnBoard) } ?? "--"
         let iobStr = appState.displayedIOB.map { String(format: "%.2f u", $0) } ?? "--"
@@ -815,13 +817,13 @@ struct DashboardView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .top, spacing: 14) {
                         VStack(alignment: .leading, spacing: 8) {
-                            glucosePredictionHeadline(current: displayValue, unit: displayUnit, calc: calc, trendArrow: r.trendArrow, expanded: showExtendedForecast,
+                            glucosePredictionHeadline(current: displayValue, unit: displayUnit, calc: forecastCalc, trendArrow: r.trendArrow, expanded: showExtendedForecast,
                                                       hideValues: appState.libreDataStale)
                                 .minimumScaleFactor(0.55)
                                 .lineLimit(1)
                                 .animation(.easeInOut(duration: 0.2), value: showExtendedForecast)
                                 .onTapGesture {
-                                    guard calc?.predictionPath?.isEmpty == false else { return }
+                                    guard forecastCalc?.predictionPath?.isEmpty == false else { return }
                                     withAnimation(.easeInOut(duration: 0.2)) { showExtendedForecast.toggle() }
                                 }
 
@@ -897,14 +899,14 @@ struct DashboardView: View {
                             glucosePredictionHeadline(
                                 current: convertGlucose(manual.value, from: "mmol/L", to: displayUnit),
                                 unit: displayUnit,
-                                calc: calc,
+                                calc: forecastCalc,
                                 expanded: showExtendedForecast
                             )
                             .minimumScaleFactor(0.55)
                             .lineLimit(1)
                             .animation(.easeInOut(duration: 0.2), value: showExtendedForecast)
                             .onTapGesture {
-                                guard calc?.predictionPath?.isEmpty == false else { return }
+                                guard forecastCalc?.predictionPath?.isEmpty == false else { return }
                                 withAnimation(.easeInOut(duration: 0.2)) { showExtendedForecast.toggle() }
                             }
                             (Text("Manual · ") + Text(manual.timestamp, style: .relative) + Text(" ago"))
@@ -1113,18 +1115,28 @@ struct DashboardView: View {
     }
 
     private var extendedChartSection: some View {
-        let is8h = appState.calculations?.eightHourPrediction != nil
-        let window: GlucoseChartWindow = is8h ? .extended : .standard
+        let hidden = appState.forecastHidden
+        let is8h = !hidden && appState.calculations?.eightHourPrediction != nil
+        let base: GlucoseChartWindow = is8h ? .extended : .standard
+        // No forecast to draw: the history takes the full width.
+        let window = hidden ? base.historyOnly : base
         return VStack(alignment: .leading, spacing: 8) {
-            Text(is8h ? "Forecast (4h / 8h)" : "Forecast (4h)")
+            Text(hidden ? "Glucose (2h)" : is8h ? "Forecast (4h / 8h)" : "Forecast (4h)")
                 .font(.headline)
-            if let rise = appState.calculations?.lateProteinRise, !appState.forecastHiddenForStaleData {
+            if let rise = appState.calculations?.lateProteinRise, !hidden {
                 lateProteinRiseBanner(rise)
+            }
+            if let caption = appState.forecastHiddenCaption {
+                Text(caption)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             GlucoseHistoryChart(
                 history: appState.glucoseHistory,
-                // Stale LibreLinkUp data: no forecast curve built on an old reading (a glucometer value lifts this).
-                prediction: appState.forecastHiddenForStaleData ? [] : appState.predictionChartPoints(),
+                // No forecast curve on stale LibreLinkUp data (a glucometer value lifts this) or when the
+                // backend judged the forecast unreliable.
+                prediction: hidden ? [] : appState.predictionChartPoints(),
                 notes: appState.notes,
                 window: window,
                 currentGlucose: appState.currentGlucoseMmolForAPI(),

@@ -285,6 +285,74 @@ final class WatchStripTests: XCTestCase {
         XCTAssertTrue(a.forecastHiddenForStaleData)
     }
 
+    // MARK: - Forecast hidden as unreliable
+
+    private func app(reliability: String?) throws -> AppState {
+        let r = reliability.map { ",\"forecastReliability\":\($0)" } ?? ""
+        let json = """
+        {"activeCarbsOnBoard":0,"activeInsulinOnBoard":0,"twoHourPrediction":12.3,"predictionTrend":"rising",
+         "confidence":0.6\(r)}
+        """.data(using: .utf8)!
+        let a = AppState()
+        a.calculations = try JSONDecoder().decode(BackendAPI.GlucoseCalculationsResponse.self, from: json)
+        a.calculationsFetchedAt = Date()
+        return a
+    }
+
+    func testDecodesForecastReliability() throws {
+        let a = try app(reliability: #"{"shown":false,"score":0.0,"reasons":["UNEXPLAINED_CHANGE","REBOUND_AFTER_LOW"]}"#)
+        let rel = try XCTUnwrap(a.calculations?.forecastReliability)
+        XCTAssertFalse(rel.shown)
+        XCTAssertEqual(rel.score, 0.0)
+        XCTAssertEqual(rel.reasons, [.unexplainedChange, .reboundAfterLow])
+    }
+
+    func testUnknownReliabilityReasonStillDecodes() throws {
+        let a = try app(reliability: #"{"shown":false,"score":0.3,"reasons":["SOMETHING_NEW"]}"#)
+        XCTAssertEqual(a.calculations?.forecastReliability?.reasons, [.unknown])
+        XCTAssertTrue(a.forecastHiddenAsUnreliable)
+        XCTAssertEqual(a.forecastHiddenCaption, "Forecast hidden: not reliable enough right now.")
+    }
+
+    func testMissingOrMalformedReliability_forecastShows() throws {
+        XCTAssertNil(try app(reliability: nil).calculations?.forecastReliability)
+        XCTAssertFalse(try app(reliability: nil).forecastHiddenAsUnreliable)
+        XCTAssertFalse(try app(reliability: #"{"score":"x"}"#).forecastHiddenAsUnreliable)
+        XCTAssertNotNil(try app(reliability: #"{"score":"x"}"#).calculations, "a bad verdict never drops the forecast")
+    }
+
+    func testReliableForecastShows() throws {
+        let a = try app(reliability: #"{"shown":true,"score":1.0,"reasons":[]}"#)
+        XCTAssertFalse(a.forecastHiddenAsUnreliable)
+        XCTAssertFalse(a.forecastHidden)
+        XCTAssertNil(a.forecastHiddenCaption)
+    }
+
+    func testUnreliableForecastHidden_withReasonCaption() throws {
+        let rebound = try app(reliability: #"{"shown":false,"score":0.0,"reasons":["REBOUND_AFTER_LOW","UNEXPLAINED_CHANGE"]}"#)
+        XCTAssertTrue(rebound.forecastHidden)
+        XCTAssertEqual(rebound.forecastHiddenCaption,
+                       "Forecast hidden: rising after a low with no carbs logged. Log what you ate to get it back.")
+
+        let moving = try app(reliability: #"{"shown":false,"score":0.46,"reasons":["UNEXPLAINED_CHANGE"]}"#)
+        XCTAssertEqual(moving.forecastHiddenCaption,
+                       "Forecast hidden: glucose is moving fast with nothing logged. Log a meal or dose to get it back.")
+    }
+
+    func testStaleDataHidesTheForecastWithoutTheReliabilityCaption() throws {
+        let a = try app(reliability: #"{"shown":false,"score":0.0,"reasons":["UNEXPLAINED_CHANGE"]}"#)
+        a.libreDataStale = true
+        XCTAssertTrue(a.forecastHidden)
+        XCTAssertNil(a.forecastHiddenCaption)
+    }
+
+    func testHistoryOnlyWindow_endsJustAfterNow() {
+        let w = GlucoseChartWindow.standard.historyOnly
+        XCTAssertEqual(w.historyLookback, GlucoseChartWindow.standard.historyLookback)
+        XCTAssertEqual(w.forecastHorizon, 5 * 60)
+        XCTAssertTrue(w.fixedXDomain)
+    }
+
     // MARK: - Stale readings: why, and what the banner says
 
     private func status(_ json: String) throws -> BackendAPI.LibreUpstreamStatus {

@@ -70,6 +70,15 @@ struct GlucoseChartWindow {
         forecastHorizon: 8 * 3600,
         fixedXDomain: true
     )
+
+    /// With no forecast to draw, the same history spread over the full width: the axis ends just after
+    /// "now" instead of leaving the forecast hours empty. The short margin keeps the now line on screen.
+    var historyOnly: GlucoseChartWindow {
+        GlucoseChartWindow(historyLookback: historyLookback, forecastHorizon: Self.historyOnlyMargin,
+                           fixedXDomain: fixedXDomain)
+    }
+
+    static let historyOnlyMargin: TimeInterval = 5 * 60
 }
 
 // MARK: - Pre-bolus timer (matches web `EnhancedDashboard` logic)

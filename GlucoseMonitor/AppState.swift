@@ -567,7 +567,8 @@ final class AppState: ObservableObject {
             deltaValue: delta,
             cobGrams: calculations?.activeCarbsOnBoard,
             iobUnits: displayedIOB,
-            twoHourPredictionMmol: calculations?.twoHourPrediction,
+            // A forecast the dashboard hides as unreliable is left off the widgets too.
+            twoHourPredictionMmol: forecastHiddenAsUnreliable ? nil : calculations?.twoHourPrediction,
             chartPoints: Array(chart),
             dataStale: libreDataStale
         )

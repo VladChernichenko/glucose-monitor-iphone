@@ -12,6 +12,32 @@ extension AppState {
         libreDataStale && !(currentGlucoseSource?.isManual ?? false)
     }
 
+    /// The backend judged this forecast not reliable enough to show (e.g. glucose moving fast with nothing
+    /// logged, or rising out of a low with no carbs logged). The backend already leaves the high banner and any
+    /// correction off the watch strip; the dashboard hides the forecast line and numbers.
+    var forecastHiddenAsUnreliable: Bool {
+        calculations?.forecastReliability?.shown == false
+    }
+
+    /// No forecast on the dashboard, for either reason: the chart then spans the history alone.
+    var forecastHidden: Bool { forecastHiddenForStaleData || forecastHiddenAsUnreliable }
+
+    /// One line under the chart saying why the forecast is missing; nil while it shows.
+    var forecastHiddenCaption: String? {
+        guard forecastHiddenAsUnreliable, !forecastHiddenForStaleData else { return nil }
+        let reasons = calculations?.forecastReliability?.reasons ?? []
+        if reasons.first == .reboundAfterLow {
+            return "Forecast hidden: rising after a low with no carbs logged. Log what you ate to get it back."
+        }
+        if reasons.first == .unexplainedChange {
+            return "Forecast hidden: glucose is moving fast with nothing logged. Log a meal or dose to get it back."
+        }
+        if reasons.first == .modelsDisagree {
+            return "Forecast hidden: the two forecast models disagree too much right now."
+        }
+        return "Forecast hidden: not reliable enough right now."
+    }
+
     /// The watch strip to show now.
     var visibleWatchStrip: WatchStrip? { watchStrip(at: Date()) }
 
