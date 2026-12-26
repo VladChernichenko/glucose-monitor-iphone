@@ -339,6 +339,14 @@ final class WatchStripTests: XCTestCase {
                        "Forecast hidden: glucose is moving fast with nothing logged. Log a meal or dose to get it back.")
     }
 
+    func testLearningHidesTheForecast_andSaysTheAppIsGettingToKnowYou() throws {
+        let a = try app(reliability: #"{"shown":false,"score":0.0,"reasons":["UNEXPLAINED_CHANGE","LEARNING"]}"#)
+        XCTAssertEqual(a.calculations?.forecastReliability?.reasons, [.unexplainedChange, .learning])
+        XCTAssertTrue(a.forecastHidden)
+        XCTAssertEqual(a.forecastHiddenCaption,
+                       "No forecast yet: the app is still getting to know you. It starts after about 20 checked forecasts.")
+    }
+
     func testStaleDataHidesTheForecastWithoutTheReliabilityCaption() throws {
         let a = try app(reliability: #"{"shown":false,"score":0.0,"reasons":["UNEXPLAINED_CHANGE"]}"#)
         a.libreDataStale = true
@@ -467,5 +475,40 @@ final class WatchStripTests: XCTestCase {
         XCTAssertEqual(v, 7.0, accuracy: 0.0001)
         let g = try XCTUnwrap(TargetGlucoseInput.valueToSave(text: "126", stored: 5.55, unit: "mg/dL"))
         XCTAssertEqual(g, 126 / 18.018, accuracy: 0.001)
+    }
+}
+final class TwinForecastTests: XCTestCase {
+
+    private func decode(_ extra: String, forecastTimes: [String] = ["2026-12-26T13:22:00", "2026-12-26T14:22:00"]) throws
+        -> BackendAPI.AnchorForecast {
+        let points = forecastTimes.enumerated().map { i, t in
+            #"{"minute":\#((i + 1) * 60),"time":"\#(t)","glucose":8.6,"lower":8.6,"upper":8.6}"#
+        }.joined(separator: ",")
+        let json = """
+        {"anchor":{"noteId":"n1","time":"2026-12-26T12:22:00","label":"chocolate","carbs":20,"insulin":null},
+         "startGlucose":8.6,"forecast":[\(points)],"actual":[],"markers":[],
+         "checks":[{"minute":60,"forecast":8.6,"actual":9.1,"hit":true}],"coverage":0,"pending":true\(extra)}
+        """
+        return try GlucoseMonitorAPI.jsonDecoder().decode(BackendAPI.AnchorForecast.self, from: Data(json.utf8))
+    }
+
+    func testOlderBackend_withoutLearningFields_decodesAsNotLearning() throws {
+        let f = try decode("")
+        XCTAssertFalse(f.learning)
+        XCTAssertNil(f.scoredChecks)
+        XCTAssertEqual(f.drawableForecast.count, 2)
+    }
+
+    func testLearning_decodesAndSaysHowManyChecksAreDone() throws {
+        let f = try decode(#","learning":true,"scoredChecks":2,"minChecks":20"#, forecastTimes: [])
+        XCTAssertTrue(f.learning)
+        XCTAssertEqual(TwinForecastText.learningMessage(f),
+                       "No forecast yet: the app is still getting to know you (2 of 20 forecasts checked).")
+    }
+
+    func testForecastFrozenOnAnotherClock_isNotDrawnBeforeTheLog() throws {
+        // 2026-12-26: a 12:22 log whose forecast ran on UTC sat at 08:22..12:22, two flat lines before the log.
+        let f = try decode("", forecastTimes: ["2026-12-26T08:27:00", "2026-12-26T09:22:00", "2026-12-26T13:22:00"])
+        XCTAssertEqual(f.drawableForecast.map(\.minute), [180])
     }
 }
