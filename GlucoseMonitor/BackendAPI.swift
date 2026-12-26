@@ -371,7 +371,10 @@ enum BackendAPI {
         struct ForecastReliability: Decodable, Equatable {
             enum Reason: String, Decodable {
                 case unexplainedChange = "UNEXPLAINED_CHANGE", reboundAfterLow = "REBOUND_AFTER_LOW"
-                case modelsDisagree = "MODELS_DISAGREE", unknown
+                case modelsDisagree = "MODELS_DISAGREE"
+                /// Too few of the user's forecasts are checked yet: the app doesn't know them well enough.
+                case learning = "LEARNING"
+                case unknown
                 init(from decoder: Decoder) throws {
                     self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
                 }

@@ -95,7 +95,11 @@ struct TwinForecastView: View {
     @ViewBuilder
     private var chartSection: some View {
         if let f = forecast {
-            if f.forecast.isEmpty {
+            if f.learning {
+                Text(TwinForecastText.learningMessage(f))
+                    .font(.subheadline).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else if f.forecast.isEmpty {
                 Text("No sensor reading at this log, so there is no forecast from it.")
                     .font(.subheadline).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, minHeight: 120)
@@ -116,6 +120,7 @@ struct TwinForecastView: View {
         let markerTop = domain.lowerBound + (domain.upperBound - domain.lowerBound) * 0.06
         let start = f.actual.first?.time ?? f.anchor.time.addingTimeInterval(-3600)
         let end = f.anchor.time.addingTimeInterval(4 * 3600)
+        let line = f.drawableForecast
         return Chart {
             RectangleMark(xStart: .value("s", start), xEnd: .value("e", end),
                           yStart: .value("lo", v(Self.targetLowMmol)), yEnd: .value("hi", v(Self.targetHighMmol)))
@@ -125,13 +130,13 @@ struct TwinForecastView: View {
                 .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
 
             // Frozen forecasts start at +5 min; join them to the glucose at the log.
-            if let g = f.startGlucose, let first = f.forecast.first, first.minute > 0 {
+            if let g = f.startGlucose, let first = line.first, first.minute > 0 {
                 LineMark(x: .value("Time", f.anchor.time), y: .value("Glucose", v(g)), series: .value("Series", "forecast"))
                     .interpolationMethod(.monotone)
                     .foregroundStyle(Color.blue)
                     .lineStyle(StrokeStyle(lineWidth: 3))
             }
-            ForEach(f.forecast) { p in
+            ForEach(line) { p in
                 LineMark(x: .value("Time", p.time), y: .value("Glucose", v(p.glucose)), series: .value("Series", "forecast"))
                     .interpolationMethod(.monotone)
                     .foregroundStyle(Color.blue)
@@ -169,6 +174,8 @@ struct TwinForecastView: View {
             }
         }
         .chartYAxis { AxisMarks(position: .leading) }
+        // Nothing outside the axes: a point past the window used to be drawn over the axis labels.
+        .chartPlotStyle { $0.clipped() }
     }
 
     /// Frozen forecasts carry no range (lower == upper, coverage 0); only draw a band when there is one.
@@ -179,7 +186,7 @@ struct TwinForecastView: View {
     private func legend(_ f: BackendAPI.AnchorForecast) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 14) {
-                legendItem(Color.blue, "Forecast from this log")
+                if !f.learning { legendItem(Color.blue, "Forecast from this log") }
                 if hasBand(f) {
                     legendItem(Color.blue.opacity(0.25), "Likely range (\(Int((f.coverage * 100).rounded()))% of past forecasts)", thick: true)
                 }
@@ -207,6 +214,15 @@ struct TwinForecastView: View {
     @ViewBuilder
     private var stats: some View {
         if let f = forecast {
+            if f.learning {
+                LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)],
+                          spacing: 14) {
+                    stat(value: f.startGlucose.map(fmt) ?? "-", caption: "AT LOG", hit: nil)
+                    ForEach(f.checks, id: \.minute) { c in
+                        stat(value: c.actual.map(fmt) ?? "…", caption: "+\(c.minute / 60) H ACTUAL", hit: nil)
+                    }
+                }
+            } else {
             LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)],
                       spacing: 14) {
                 stat(value: f.startGlucose.map(fmt) ?? "-", caption: "AT LOG", hit: nil)
@@ -214,6 +230,7 @@ struct TwinForecastView: View {
                     stat(value: "\(c.forecast.map(fmt) ?? "-") / \(c.actual.map(fmt) ?? "…")",
                          caption: "+\(c.minute / 60) H FCST / ACTUAL", hit: c.hit)
                 }
+            }
             }
         }
     }
@@ -282,7 +299,7 @@ struct TwinForecastView: View {
     }
 
     private func yDomain(_ f: BackendAPI.AnchorForecast) -> ClosedRange<Double> {
-        let values = f.forecast.flatMap { [$0.lower, $0.upper] } + f.actual.map(\.glucose)
+        let values = f.drawableForecast.flatMap { [$0.lower, $0.upper] } + f.actual.map(\.glucose)
             + [Self.targetLowMmol, Self.targetHighMmol]
         let lo = max(0, (values.min() ?? 3) - 1.5), hi = (values.max() ?? 12) + 1
         return v(lo)...v(hi)
@@ -307,6 +324,15 @@ enum TwinForecastText {
     static func amounts(_ a: BackendAPI.ForecastAnchor) -> String {
         [a.insulin.map { "\(number($0)) U" }, a.carbs.map { "\(number($0)) g" }]
             .compactMap { $0 }.joined(separator: " + ")
+    }
+
+    /// Shown instead of the forecast while the app doesn't know the user well enough to forecast.
+    static func learningMessage(_ f: BackendAPI.AnchorForecast) -> String {
+        let needed = f.minChecks ?? 20
+        guard let done = f.scoredChecks else {
+            return "No forecast yet: the app is still getting to know you. It starts after \(needed) checked forecasts."
+        }
+        return "No forecast yet: the app is still getting to know you (\(min(done, needed)) of \(needed) forecasts checked)."
     }
 
     static func markerLabel(_ m: BackendAPI.AnchorForecast.Marker) -> String {

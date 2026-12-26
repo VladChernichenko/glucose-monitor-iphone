@@ -26,6 +26,10 @@ extension AppState {
     var forecastHiddenCaption: String? {
         guard forecastHiddenAsUnreliable, !forecastHiddenForStaleData else { return nil }
         let reasons = calculations?.forecastReliability?.reasons ?? []
+        // Learning outranks the rest: no log brings the forecast back, only time does.
+        if reasons.contains(.learning) {
+            return "No forecast yet: the app is still getting to know you. It starts after about 20 checked forecasts."
+        }
         if reasons.first == .reboundAfterLow {
             return "Forecast hidden: rising after a low with no carbs logged. Log what you ate to get it back."
         }
