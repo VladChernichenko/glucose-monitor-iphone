@@ -409,11 +409,19 @@ extension BackendAPI {
         let undone: Bool
     }
 
-    /// `percent` is nil when no forecast has been checked yet (`checks == 0`).
+    /// `percent` is nil until `minChecks` forecast checks are scored (an older backend sent it from the first
+    /// check and no `minChecks`).
     struct AssistantHitRate: Decodable, Equatable {
         let hits: Int
         let checks: Int
         let percent: Double?
+        var minChecks: Int? = nil
+
+        /// Checks needed before a percent means anything, when the backend doesn't say.
+        static let defaultMinChecks = 20
+
+        /// Enough checks scored to show the percent.
+        var isSettled: Bool { percent != nil && checks >= (minChecks ?? Self.defaultMinChecks) }
     }
 
     // MARK: Request building
