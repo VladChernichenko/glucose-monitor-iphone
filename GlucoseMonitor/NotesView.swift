@@ -504,6 +504,90 @@ struct EditNoteSheet: View {
     }
 }
 
+// MARK: - Mini window parts
+
+extension View {
+    /// The frame of a mini window, as the glucometer and weight windows have it.
+    func miniWindow(height: CGFloat) -> some View {
+        padding()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(DashboardTheme.background.ignoresSafeArea())
+            .tint(DashboardTheme.line)
+            .presentationDetents([.height(height)])
+    }
+}
+
+private extension View {
+    /// iOS 17 and later; earlier a tap is one step.
+    @ViewBuilder func repeatsWhileHeld() -> some View {
+        if #available(iOS 17.0, *) { buttonRepeatBehavior(.enabled) } else { self }
+    }
+}
+
+/// A large value between two buttons. Holding a button repeats the step.
+private struct MiniStepper: View {
+    let label: String
+    let text: String
+    let unit: String
+    let canDecrease: Bool
+    let canIncrease: Bool
+    let onDecrease: () -> Void
+    let onIncrease: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            button("minus", "Less", enabled: canDecrease, action: onDecrease)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(text).font(.system(size: 40, weight: .semibold, design: .rounded)).monospacedDigit()
+                Text(unit).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(label) \(text) \(unit)")
+            button("plus", "More", enabled: canIncrease, action: onIncrease)
+        }
+    }
+
+    private func button(_ icon: String, _ word: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.title3.weight(.bold))
+                .foregroundStyle(enabled ? DashboardTheme.line : Color.secondary)
+                .frame(width: 64, height: 50)
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.secondary.opacity(0.4)))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .repeatsWhileHeld()
+        .disabled(!enabled)
+        .accessibilityLabel("\(word): \(label)")
+    }
+}
+
+/// One choice in a row: filled when selected, outlined otherwise.
+struct MiniChoice: View {
+    let title: String
+    var icon: String? = nil
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                if let icon { Image(systemName: icon).font(.title3) }
+                Text(title).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .foregroundStyle(isSelected ? Color.black : DashboardTheme.line)
+            .frame(maxWidth: .infinity, minHeight: icon == nil ? 36 : 54)
+            .background(isSelected ? DashboardTheme.line : Color.clear, in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.secondary.opacity(isSelected ? 0 : 0.4)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
 // MARK: - Long-acting insulin
 
 /// Sheet for logging a long-acting (basal) insulin dose. The insulin name is pre-filled from the
@@ -523,63 +607,42 @@ struct LongActingInsulinSheet: View {
     private static let lastDoseKey = "lastLongActingDose"
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Group {
-                    Section("Long-acting insulin") {
-                        HStack {
-                            Text("Insulin")
-                            Spacer()
-                            Text(insulinName).foregroundColor(.secondary)
-                        }
-                        Stepper(value: $dose, in: 0...100, step: 0.5) {
-                            HStack {
-                                Text("Dose")
-                                Spacer()
-                                Text(String(format: "%.1f U", dose))
-                                    .foregroundColor(.secondary)
-                                    .monospacedDigit()
-                            }
-                        }
-                        DatePicker("Time", selection: $time, displayedComponents: [.hourAndMinute])
-                        if let site = InjectionZone.label(for: editing?.siteZone) {
-                            LabeledContent("Injection site", value: site)
-                        }
-                    }
-                }
-                .listRowBackground(DashboardTheme.card)
+        VStack(spacing: 14) {
+            VStack(spacing: 2) {
+                Text(editing == nil ? "Long-acting insulin" : "Edit long-acting").font(.headline)
+                Text(insulinName).font(.footnote).foregroundStyle(.secondary)
             }
-            .dashboardList()
-            .navigationTitle(editing == nil ? "Log long-acting" : "Edit long-acting")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        isSaving = true
-                        UserDefaults.standard.set(dose, forKey: Self.lastDoseKey)
-                        Task {
-                            if let note = editing {
-                                await appState.updateNote(id: note.id, body: Self.editBody(dose: dose, at: time))
-                            } else {
-                                await appState.logLongActingInsulin(dose: dose, name: insulinName, at: time)
-                            }
-                            dismiss()
-                        }
-                    }
-                    .disabled(isSaving || dose <= 0)
-                }
+            MiniStepper(label: "Dose", text: String(format: "%.1f", dose), unit: "U",
+                        canDecrease: dose > 0.5, canIncrease: dose < 100,
+                        onDecrease: { dose = max(0.5, dose - 0.5) }, onIncrease: { dose = min(100, dose + 0.5) })
+            DatePicker("Time", selection: $time, displayedComponents: [.hourAndMinute])
+            if let site = InjectionZone.label(for: editing?.siteZone) {
+                LabeledContent("Injection site", value: site)
             }
-            .onAppear {
-                if let note = editing {
-                    dose = note.insulin
-                    time = note.timestamp ?? Date()
-                } else {
-                    dose = previousDose
-                }
+            MiniWindowButtons(confirm: "Save", icon: "checkmark.circle.fill", isEnabled: !isSaving && dose > 0,
+                              onCancel: { dismiss() }) { save() }
+        }
+        .miniWindow(height: InjectionZone.label(for: editing?.siteZone) == nil ? 310 : 345)
+        .onAppear {
+            if let note = editing {
+                dose = note.insulin
+                time = note.timestamp ?? Date()
+            } else {
+                dose = previousDose
             }
+        }
+    }
+
+    private func save() {
+        isSaving = true
+        UserDefaults.standard.set(dose, forKey: Self.lastDoseKey)
+        Task {
+            if let note = editing {
+                await appState.updateNote(id: note.id, body: Self.editBody(dose: dose, at: time))
+            } else {
+                await appState.logLongActingInsulin(dose: dose, name: insulinName, at: time)
+            }
+            dismiss()
         }
     }
 
@@ -621,58 +684,34 @@ struct ActivityNoteSheet: View {
     @State private var isSaving = false
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Group {
-                    Section("Activity") {
-                        StyledPicker("Type", selection: $kind,
-                                     options: BackendAPI.ActivityKind.allCases.map { PickerOption(value: $0, label: $0.title, icon: $0.systemImage) })
-                        StyledPicker("Intensity", selection: $intensity,
-                                     options: BackendAPI.ActivityIntensityLevel.allCases.map { PickerOption(value: $0, label: $0.title) })
-                        NoteIntStepSliderRow(
-                            title: "Duration", unit: "min",
-                            value: $durationMin, range: 5...240, step: 5
-                        )
-                    }
-                    Section("Start time") {
-                        DatePicker(
-                            "Started",
-                            selection: $startTime,
-                            in: ...Date(),
-                            displayedComponents: [.date, .hourAndMinute]
-                        )
-                    }
-                    Section {
-                        Text("Logged activity feeds the glucose model during and after the session.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .listRowBackground(DashboardTheme.card)
-            }
-            .dashboardList()
-            .navigationTitle("Log activity")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        isSaving = true
-                        Task {
-                            await appState.logActivity(
-                                kind: kind,
-                                intensity: intensity,
-                                durationMin: durationMin,
-                                at: startTime
-                            )
-                            dismiss()
-                        }
-                    }
-                    .disabled(isSaving || durationMin <= 0)
+        VStack(spacing: 14) {
+            Text("Log activity").font(.headline)
+            HStack(spacing: 6) {
+                ForEach(BackendAPI.ActivityKind.allCases) { option in
+                    MiniChoice(title: option.title, icon: option.systemImage, isSelected: kind == option) { kind = option }
                 }
             }
+            HStack(spacing: 6) {
+                ForEach(BackendAPI.ActivityIntensityLevel.allCases) { option in
+                    MiniChoice(title: option.title, isSelected: intensity == option) { intensity = option }
+                }
+            }
+            MiniStepper(label: "Duration", text: "\(durationMin)", unit: "min",
+                        canDecrease: durationMin > 5, canIncrease: durationMin < 240,
+                        onDecrease: { durationMin = max(5, durationMin - 5) },
+                        onIncrease: { durationMin = min(240, durationMin + 5) })
+            DatePicker("Started", selection: $startTime, in: ...Date(), displayedComponents: [.date, .hourAndMinute])
+            MiniWindowButtons(confirm: "Save", icon: "checkmark.circle.fill", isEnabled: !isSaving,
+                              onCancel: { dismiss() }) { save() }
+        }
+        .miniWindow(height: 390)
+    }
+
+    private func save() {
+        isSaving = true
+        Task {
+            await appState.logActivity(kind: kind, intensity: intensity, durationMin: durationMin, at: startTime)
+            dismiss()
         }
     }
 }
