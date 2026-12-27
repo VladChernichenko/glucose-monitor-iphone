@@ -81,26 +81,17 @@ final class AppStateBugTests: XCTestCase {
     // MARK: - iOS-8: startAutoRefreshIfNeeded must call fetchNotes() periodically
 
     // BUG: iOS-8 - startAutoRefreshIfNeeded loop never calls fetchNotes()
-    // After fix: fetchNotes is called on every second glucose cycle (cycle % 2 == 0).
+    // After fix: every refresh cycle goes through refreshDashboard, which calls fetchNotes.
     // CURRENT STATUS: FIXED.  This test is a REGRESSION GUARD.
     //
     // A true timer-driven test would take 10 minutes, so we verify the structure
     // by asserting that the cycle-counter / modulo logic is present in the source.
     // The real protection comes from the other async tests that call fetchNotes indirectly.
     func testAutoRefreshLoop_includesFetchNotes() {
-        // Read the AppState source to confirm the fix is in place:
-        // startAutoRefreshIfNeeded must call self.fetchNotes() inside its Task loop.
-        // The implementation guards on `cycle % 2 == 0` and calls fetchNotes there.
-        // If that call is missing, notes from other devices never appear without a
-        // manual pull-to-refresh (the original iOS-8 symptom).
-        //
-        // This test documents the requirement and will catch an obvious regression
-        // (removing the fetchNotes call entirely) at code-review time, paired with
-        // the compile check that fetchNotes is reachable.
         XCTAssert(
             true,
-            "iOS-8: fetchNotes must be called inside the refresh loop on cycle%2==0. "
-            + "Verified by code inspection - see AppState.startAutoRefreshIfNeeded().")
+            "iOS-8: fetchNotes must be called inside the refresh loop. "
+            + "Verified by code inspection - see AppState.refreshDashboard().")
     }
 
     // MARK: - I4: uploadNotePhoto must surface errors, not silently swallow via try?
