@@ -519,3 +519,27 @@ final class TwinForecastTests: XCTestCase {
         XCTAssertEqual(f.drawableForecast.map(\.minute), [180])
     }
 }
+
+final class ForecastHorizonTests: XCTestCase {
+    private func decode(_ extra: String) throws -> BackendAPI.GlucoseCalculationsResponse {
+        try GlucoseMonitorAPI.jsonDecoder().decode(BackendAPI.GlucoseCalculationsResponse.self,
+                                                   from: Data("{\(extra)}".utf8))
+    }
+
+    func testHalfHourHorizon_isLabelledAndDoesNotReachTwoHours() throws {
+        let c = try decode(#""forecastHorizonMinutes":30"#)
+        XCTAssertEqual(c.shortHorizonLabel, "30 min")
+        XCTAssertFalse(c.forecastReaches(120))
+    }
+
+    func testNoHorizon_isUnlimited() throws {
+        let c = try decode("")
+        XCTAssertNil(c.shortHorizonLabel)
+        XCTAssertTrue(c.forecastReaches(240))
+    }
+
+    func testNinetyMinutes_andTwoHours() throws {
+        XCTAssertEqual(try decode(#""forecastHorizonMinutes":90"#).shortHorizonLabel, "1.5h")
+        XCTAssertNil(try decode(#""forecastHorizonMinutes":120"#).shortHorizonLabel)
+    }
+}

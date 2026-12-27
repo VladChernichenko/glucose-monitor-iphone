@@ -16,7 +16,7 @@ extension AppState {
     /// logged, or rising out of a low with no carbs logged). The backend already leaves the high banner and any
     /// correction off the watch strip; the dashboard hides the forecast line and numbers.
     var forecastHiddenAsUnreliable: Bool {
-        calculations?.forecastReliability?.shown == false
+        calculations?.forecastReliability?.shown == false || calculations?.forecastHorizonMinutes == 0
     }
 
     /// The app doesn't know the user well enough yet to forecast them at all, not even a meal being
@@ -44,6 +44,9 @@ extension AppState {
         }
         if reasons.first == .modelsDisagree {
             return "Forecast hidden: the two forecast models disagree too much right now."
+        }
+        if calculations?.forecastHorizonMinutes == 0 {
+            return "Forecast hidden: not accurate enough yet, even 30 minutes ahead."
         }
         return "Forecast hidden: not reliable enough right now."
     }
