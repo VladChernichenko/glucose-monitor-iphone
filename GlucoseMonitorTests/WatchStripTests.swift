@@ -344,7 +344,7 @@ final class WatchStripTests: XCTestCase {
         XCTAssertEqual(a.calculations?.forecastReliability?.reasons, [.unexplainedChange, .learning])
         XCTAssertTrue(a.forecastHidden)
         XCTAssertEqual(a.forecastHiddenCaption,
-                       "No forecast yet: the app is still getting to know you. It starts after about 20 checked forecasts.")
+                       "No forecast yet: the app is still getting to know you. It starts once it has forecast 10 of your meals correctly.")
         XCTAssertTrue(a.forecastHiddenWhileLearning)
     }
 
@@ -507,10 +507,10 @@ final class TwinForecastTests: XCTestCase {
     }
 
     func testLearning_decodesAndSaysHowManyChecksAreDone() throws {
-        let f = try decode(#","learning":true,"scoredChecks":2,"minChecks":20"#, forecastTimes: [])
+        let f = try decode(#","learning":true,"scoredChecks":2,"minChecks":10"#, forecastTimes: [])
         XCTAssertTrue(f.learning)
         XCTAssertEqual(TwinForecastText.learningMessage(f),
-                       "No forecast yet: the app is still getting to know you (2 of 20 forecasts checked).")
+                       "No forecast yet: the app is still getting to know you (2 of 10 meals forecast correctly).")
     }
 
     func testForecastFrozenOnAnotherClock_isNotDrawnBeforeTheLog() throws {

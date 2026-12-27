@@ -328,11 +328,11 @@ enum TwinForecastText {
 
     /// Shown instead of the forecast while the app doesn't know the user well enough to forecast.
     static func learningMessage(_ f: BackendAPI.AnchorForecast) -> String {
-        let needed = f.minChecks ?? 20
+        let needed = f.minChecks ?? 10
         guard let done = f.scoredChecks else {
-            return "No forecast yet: the app is still getting to know you. It starts after \(needed) checked forecasts."
+            return "No forecast yet: the app is still getting to know you. It starts once it has forecast \(needed) of your meals correctly."
         }
-        return "No forecast yet: the app is still getting to know you (\(min(done, needed)) of \(needed) forecasts checked)."
+        return "No forecast yet: the app is still getting to know you (\(min(done, needed)) of \(needed) meals forecast correctly)."
     }
 
     static func markerLabel(_ m: BackendAPI.AnchorForecast.Marker) -> String {
