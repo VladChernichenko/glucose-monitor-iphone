@@ -362,6 +362,21 @@ struct SettingsView: View {
 
                     if appState.isAuthenticated {
                         Section {
+                            NavigationLink {
+                                DoctorReportView()
+                                    .reservesTabBarSpace()
+                            } label: {
+                                SettingsIconRow(icon: "doc.text", color: .green, title: "Doctor report",
+                                                value: "PDF")
+                            }
+                        } header: {
+                            SettingsHeader(title: "Reports")
+                        }
+                        .listRowBackground(DashboardTheme.card)
+                    }
+
+                    if appState.isAuthenticated {
+                        Section {
                             StyledPicker("Glucose Units", selection: $glucoseUnit,
                                          options: ["mmol/L", "mg/dL"].map { PickerOption(value: $0, label: $0) })
                             .onChange(of: glucoseUnit) { newValue in
