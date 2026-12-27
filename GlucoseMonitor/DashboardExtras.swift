@@ -1007,33 +1007,28 @@ struct ForecastTraining: Equatable {
 
     var fraction: Double { Double(done) / Double(needed) }
     var percent: String { "\(Int((fraction * 100).rounded()))%" }
-    /// What is counted is meals forecast correctly, not meals logged; the texts must not promise otherwise.
-    var title: String { "\u{23F3} Learning your response: \(done) of \(needed)" }
-    var remaining: String { "\(needed - done) to go" }
-    var hint: String { "Keep logging meals. Forecasts start once \(needed) are predicted correctly." }
+    /// What is counted is meals forecast correctly, not meals logged.
+    var caption: String { "No forecast yet: learning from your meals." }
 }
 
+/// The percentage, its bar and one line saying what they are.
 struct ForecastTrainingCard: View {
     let training: ForecastTraining
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "info.circle.fill").foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(training.title).font(.subheadline.weight(.semibold))
-                HStack(spacing: 10) {
-                    Text(training.percent).font(.caption.weight(.semibold)).foregroundStyle(DashboardTheme.line)
-                    ProgressView(value: training.fraction).tint(DashboardTheme.line)
-                    Text(training.remaining).font(.caption).foregroundStyle(.secondary)
-                }
-                Text(training.hint).font(.caption).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
+                Text(training.percent).font(.subheadline.weight(.semibold)).foregroundStyle(DashboardTheme.line)
+                ProgressView(value: training.fraction).tint(DashboardTheme.line)
             }
-            .fixedSize(horizontal: false, vertical: true)
+            Text(training.caption).font(.caption).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(10)
+        .padding(12)
         .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(DashboardTheme.border))
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(training.caption)
+        .accessibilityValue(training.percent)
     }
 }

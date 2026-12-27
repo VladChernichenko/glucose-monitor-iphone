@@ -309,12 +309,8 @@ final class MealRescaleTests: XCTestCase {
 // MARK: - Forecast training
 
 final class ForecastTrainingTests: XCTestCase {
-    func testTextsForThreeOfTen() {
-        let t = ForecastTraining(done: 3, needed: 10)
-        XCTAssertEqual(t.title, "\u{23F3} Learning your response: 3 of 10")
-        XCTAssertEqual(t.percent, "30%")
-        XCTAssertEqual(t.remaining, "7 to go")
-        XCTAssertEqual(t.hint, "Keep logging meals. Forecasts start once 10 are predicted correctly.")
+    func testPercentForThreeOfTen() {
+        XCTAssertEqual(ForecastTraining(done: 3, needed: 10).percent, "30%")
     }
 
     func testProgressStaysWithinBounds() {
