@@ -76,18 +76,6 @@ final class ChatViewModel: ObservableObject {
                                  kind: .glycemicPrompt(event, text: pendingPromptText))]
     }
 
-    /// Explanations of plans the user declined (Not eating) or whose notes were all deleted: the
-    /// assistant text right after such a card, shown struck through.
-    static func struckExplanationIds(_ items: [ChatItem]) -> Set<String> {
-        var ids = Set<String>()
-        for (i, item) in items.enumerated() {
-            guard case .mealPlan(let card) = item.kind, card.payload.isVoid, i + 1 < items.count,
-                  case .assistant = items[i + 1].kind else { continue }
-            ids.insert(items[i + 1].id)
-        }
-        return ids
-    }
-
     var lastMessageLine: String? {
         bubbles.last(where: { !$0.previewText.isEmpty })?.previewText
     }
@@ -226,11 +214,8 @@ final class ChatViewModel: ObservableObject {
                 return [ChatItem(id: row.id, createdAt: row.createdAt, kind: .noteRemoval(card))]
             }
             if let payload = row.mealPlan, let card = MealPlanCard(messageId: row.id, payload: payload) {
-                var out = [ChatItem(id: row.id, createdAt: row.createdAt, kind: .mealPlan(card))]
-                if let text = row.text, !text.isEmpty {
-                    out.append(ChatItem(id: row.id + "-text", createdAt: row.createdAt, kind: .assistant(text: text)))
-                }
-                return out
+                // The card says it all, so the reply text that came with the plan is not shown.
+                return [ChatItem(id: row.id, createdAt: row.createdAt, kind: .mealPlan(card))]
             }
             var out = [item(from: row, undoneUserIds: undoneUserIds)]
             if row.role != "USER", let citations = row.payload?.citations, !citations.isEmpty {
@@ -292,7 +277,7 @@ final class ChatViewModel: ObservableObject {
                                           timezone: timeZone.identifier) { [weak self] event in
                 self?.apply(event, to: replyId)
             }
-            // Meal-prep streams plan before the explanation; reveal card + text together when the
+            // Meal-prep streams plan before the explanation; reveal the card when the
             // stream ends (Done may be missing on older fixtures).
             flushHeldReply(replyId)
         } catch {
@@ -317,13 +302,11 @@ final class ChatViewModel: ObservableObject {
 
     private var sendFailed = false
     private var streamedPlanId: String?
-    /// Meal plan (+ its explanation) is held until the stream finishes so the card does not appear
-    /// before the AI text.
+    /// A meal plan is held until the stream finishes, so the card appears once and complete.
     private var holdMealReply = false
     private var heldPlan: (messageId: String, plan: BackendAPI.MealPlan, plannedAt: Date?, doseValidUntil: Date?)?
     private var heldBanner: (messageId: String, banner: BackendAPI.HistoryBanner)?
     private var heldText = ""
-    private var heldCitations: [BackendAPI.AssistantCitation]?
 
     private func apply(_ event: BackendAPI.AssistantEvent, to replyId: String) {
         guard let i = index(of: replyId) else { return }
@@ -354,7 +337,7 @@ final class ChatViewModel: ObservableObject {
             clearHeldReply()
             appendError(message, replacing: replyId)
         case .plan(let messageId, let plan, let plannedAt, let doseValidUntil):
-            // Hold until Done/stream end so the nutrition card does not appear before the explanation.
+            // Hold until Done/stream end.
             holdMealReply = true
             heldPlan = (messageId, plan, plannedAt, doseValidUntil)
             streamedPlanId = messageId
@@ -370,9 +353,7 @@ final class ChatViewModel: ObservableObject {
             }
         case .citations(let citations):
             guard !citations.isEmpty else { break }
-            if holdMealReply {
-                heldCitations = citations
-            } else {
+            if !holdMealReply {
                 // Under the reply bubble it belongs to (the event arrives before the first token).
                 items.insert(ChatItem(id: "citations-\(replyId)", createdAt: items[i].createdAt, kind: .citations(citations)), at: i + 1)
             }
@@ -398,11 +379,9 @@ final class ChatViewModel: ObservableObject {
             items.insert(ChatItem(id: pending.messageId, createdAt: items[i].createdAt, kind: .mealPlan(card)), at: i)
             if let b = heldBanner { attachBanner(messageId: b.messageId, b.banner) }
         }
-        if !heldText.isEmpty, let j = index(of: replyId), case .assistant(let text) = items[j].kind {
+        // Without a plan the held text is the whole reply; with one, the card replaces it.
+        if heldPlan == nil, !heldText.isEmpty, let j = index(of: replyId), case .assistant(let text) = items[j].kind {
             items[j].kind = .assistant(text: text + heldText)
-        }
-        if let citations = heldCitations, !citations.isEmpty, let j = index(of: replyId) {
-            items.insert(ChatItem(id: "citations-\(replyId)", createdAt: items[j].createdAt, kind: .citations(citations)), at: j + 1)
         }
         clearHeldReply()
     }
@@ -412,7 +391,6 @@ final class ChatViewModel: ObservableObject {
         heldPlan = nil
         heldBanner = nil
         heldText = ""
-        heldCitations = nil
     }
 
     /// Turns an empty reply placeholder into the error row, or appends one after partial text.

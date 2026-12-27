@@ -789,7 +789,6 @@ struct GlucometerSheet: View {
     @State private var text = ""
     @State private var isSaving = false
     @State private var failed = false
-    @FocusState private var focused: Bool
 
     private var unit: String { GlucoseMonitorAPI.sharedDefaults().string(forKey: "glucoseUnit") ?? "mmol/L" }
     private var reading: Double? { GlucometerEntry.mmol(from: text, unit: unit) }
@@ -798,37 +797,147 @@ struct GlucometerSheet: View {
         VStack(spacing: 14) {
             Text("Glucometer reading").font(.headline)
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                TextField("0", text: $text)
-                    .keyboardType(.decimalPad)
-                    .focused($focused)
-                    .font(.system(size: 40, weight: .semibold, design: .rounded))
-                    .multilineTextAlignment(.trailing)
-                    .frame(width: 120)
+                AutoFocusNumberField(text: $text)
+                    .frame(width: 120, height: 50)
                 Text(unit).foregroundStyle(.secondary)
             }
             if failed {
                 Text("Could not save. Try again.").font(.footnote).foregroundStyle(.red)
             }
-            HStack(spacing: 12) {
-                Button("Cancel") { dismiss() }.buttonStyle(.bordered)
-                Button("Save") {
-                    guard let value = reading else { return }
-                    isSaving = true
-                    Task {
-                        let saved = await appState.createNote(GlucometerEntry.note(mmol: value, at: Date()))
-                        isSaving = false
-                        if saved { dismiss() } else { failed = true }
-                    }
+            MiniWindowButtons(confirm: "Save", icon: "checkmark.circle.fill", isEnabled: reading != nil && !isSaving,
+                              onCancel: { dismiss() }) {
+                guard let value = reading else { return }
+                isSaving = true
+                Task {
+                    let saved = await appState.createNote(GlucometerEntry.note(mmol: value, at: Date()))
+                    isSaving = false
+                    if saved { dismiss() } else { failed = true }
                 }
-                .buttonStyle(.borderedProminent)
-                .disabled(reading == nil || isSaving)
             }
         }
         .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(DashboardTheme.background.ignoresSafeArea())
         .tint(DashboardTheme.line)
-        .presentationDetents([.height(230)])
-        .onAppear { focused = true }
+        .presentationDetents([.height(250)])
     }
+}
+
+// MARK: - Mini window number field
+
+/// The large number field of a mini window. UIKit, so the numeric keyboard is set before the field
+/// takes focus and no letter keyboard can show first.
+struct AutoFocusNumberField: UIViewRepresentable {
+    @Binding var text: String
+
+    func makeUIView(context: Context) -> UITextField {
+        let field = FocusingTextField()
+        field.keyboardType = .decimalPad
+        field.placeholder = "0"
+        field.textAlignment = .right
+        let base = UIFont.systemFont(ofSize: 40, weight: .semibold)
+        field.font = base.fontDescriptor.withDesign(.rounded).map { UIFont(descriptor: $0, size: 40) } ?? base
+        field.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .editingChanged)
+        return field
+    }
+
+    func updateUIView(_ field: UITextField, context: Context) {
+        context.coordinator.text = $text
+        if field.text != text { field.text = text }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(text: $text) }
+
+    final class Coordinator: NSObject {
+        var text: Binding<String>
+        init(text: Binding<String>) { self.text = text }
+        @objc func changed(_ field: UITextField) { text.wrappedValue = field.text ?? "" }
+    }
+
+    private final class FocusingTextField: UITextField {
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil else { return }
+            // Focus asked for while the sheet is still sliding up is ignored.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in _ = self?.becomeFirstResponder() }
+        }
+    }
+}
+
+/// Cancel and confirm of a mini window, sized like the buttons of the meal card.
+struct MiniWindowButtons: View {
+    let confirm: String
+    let icon: String
+    let isEnabled: Bool
+    let onCancel: () -> Void
+    let onConfirm: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button(action: onCancel) {
+                label("Cancel", icon: "xmark")
+                    .foregroundStyle(DashboardTheme.line)
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.secondary.opacity(0.4)))
+            }
+            Button(action: onConfirm) {
+                label(confirm, icon: icon)
+                    .foregroundStyle(isEnabled ? Color.black : Color.secondary)
+                    .background(isEnabled ? DashboardTheme.line : Color.secondary.opacity(0.18),
+                                in: RoundedRectangle(cornerRadius: 10))
+            }
+            .disabled(!isEnabled)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func label(_ title: String, icon: String) -> some View {
+        Label(title, systemImage: icon)
+            .font(.body.weight(.semibold))
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .contentShape(Rectangle())
+    }
+}
+
+// MARK: - Buttons
+
+/// The app's buttons, looking like those of the meal card: a filled main action and outlined others.
+struct CardButtonStyle: ButtonStyle {
+    var isPrimary = false
+    /// Replaces the accent for a button that means something else (red, orange, ...).
+    var color: Color?
+    var expands = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        Content(style: self, configuration: configuration)
+    }
+
+    private struct Content: View {
+        let style: CardButtonStyle
+        let configuration: Configuration
+        @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.controlSize) private var controlSize
+
+        var body: some View {
+            let accent = style.color ?? (configuration.role == .destructive ? .red : DashboardTheme.line)
+            let isDefaultAccent = style.color == nil && configuration.role != .destructive
+            let text: Color = !isEnabled ? .secondary : style.isPrimary ? (isDefaultAccent ? .black : .white) : accent
+            let fill: Color = !isEnabled ? Color.secondary.opacity(0.18) : style.isPrimary ? accent : .clear
+            configuration.label
+                .font(.subheadline.weight(.semibold))
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, controlSize == .small ? 10 : 14)
+                .frame(maxWidth: style.expands ? .infinity : nil, minHeight: controlSize == .small ? 34 : 44)
+                .foregroundStyle(text)
+                .background(fill, in: RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10)
+                    .stroke(Color.secondary.opacity(style.isPrimary || !isEnabled ? 0 : 0.4)))
+                .contentShape(Rectangle())
+                .opacity(configuration.isPressed ? 0.7 : 1)
+        }
+    }
+}
+
+extension ButtonStyle where Self == CardButtonStyle {
+    static var cardPrimary: CardButtonStyle { CardButtonStyle(isPrimary: true) }
+    static var cardOutline: CardButtonStyle { CardButtonStyle() }
 }

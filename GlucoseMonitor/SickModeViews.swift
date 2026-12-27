@@ -114,8 +114,8 @@ struct SickModeCard: View {
             }
             HStack {
                 Spacer()
-                Button("Change", action: onChange).buttonStyle(.bordered)
-                Button("End", role: .destructive, action: onEnd).buttonStyle(.bordered)
+                Button("Change", action: onChange).buttonStyle(.cardOutline)
+                Button("End", role: .destructive, action: onEnd).buttonStyle(.cardOutline)
             }
             .disabled(isBusy)
         }
@@ -159,7 +159,7 @@ struct StillSickPrompt: View {
                 Button("Change", action: onChange)
                 Button("No", action: onNo)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.cardOutline)
             .disabled(isBusy)
         }
         .sickCard()
@@ -192,7 +192,7 @@ struct SickStepUpCard: View {
                     Button("OK") { onDecide(false) }
                 }
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.cardOutline)
             .disabled(isBusy)
         }
         .sickCard(.red)

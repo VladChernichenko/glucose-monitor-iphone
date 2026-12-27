@@ -684,7 +684,7 @@ struct DashboardView: View {
                         .font(.subheadline.weight(.medium))
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.cardOutline)
                 .disabled(isfSuggestionBusy)
 
                 Button {
@@ -694,8 +694,7 @@ struct DashboardView: View {
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(.purple)
+                .buttonStyle(CardButtonStyle(isPrimary: true, color: .purple))
                 .disabled(isfSuggestionBusy)
             }
         }

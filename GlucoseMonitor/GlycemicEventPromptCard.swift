@@ -64,7 +64,7 @@ struct GlycemicAnswerButtons: View {
                             onAnswer(option, nil, nil)
                         }
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.cardOutline)
                 }
             }
             if let category = amountFor {
@@ -74,16 +74,17 @@ struct GlycemicAnswerButtons: View {
                         Button(isCarbs ? "\(Int(preset)) g" : "\(Int(preset)) u") {
                             submit(category, amount: preset)
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.cardOutline)
                     }
                     TextField(isCarbs ? "g" : "u", text: $amountText)
                         .keyboardType(.decimalPad)
                         .textFieldStyle(.roundedBorder)
                         .frame(width: 64)
                     Button("Save") { submit(category, amount: GlycemicAmount.parse(amountText)) }
+                        .buttonStyle(.cardPrimary)
                         .disabled(GlycemicAmount.parse(amountText) == nil)
                     Button("Skip amount") { submit(category, amount: nil) }
-                        .font(.footnote)
+                        .buttonStyle(.cardOutline)
                 }
             }
         }

@@ -141,9 +141,9 @@ struct EventProposalBubble: View {
                 case .proposed:
                     HStack(spacing: 8) {
                         Button("Confirm", action: actions.onConfirm)
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.cardPrimary)
                         Button("No", action: actions.onDismiss)
-                            .buttonStyle(.bordered)
+                            .buttonStyle(.cardOutline)
                     }
                     .disabled(actions.isBusy)
                 case .confirmed:

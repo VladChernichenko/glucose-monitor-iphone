@@ -86,7 +86,7 @@ struct HypoPromptView: View {
                         }
                         .frame(maxWidth: .infinity, minHeight: 64)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.cardPrimary)
                     .disabled(isSubmitting)
                     .opacity(isSubmitting ? 0.5 : 1.0)
                 }
@@ -104,6 +104,7 @@ struct HypoPromptView: View {
                     }
                 }
                 .disabled(isSubmitting || !customGramsIsValid)
+                .buttonStyle(.cardPrimary)
                 .opacity(isSubmitting ? 0.5 : 1.0)
             }
 

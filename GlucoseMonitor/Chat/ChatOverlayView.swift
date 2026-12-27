@@ -154,17 +154,24 @@ struct ChatOverlayView: View {
                 .font(.headline)
             HStack(spacing: 6) {
                 Circle().fill(dot).frame(width: 9, height: 9)
-                Text("\(reading) \(arrow)")
+                Text(mmol == nil ? reading : "\(reading) \(ChatFormatting.unitLabel(unit))")
                     .fontWeight(.semibold)
                     .foregroundStyle(dot)
                     .monospacedDigit()
+                if !arrow.isEmpty {
+                    Text([arrow, DashboardTheme.trendWord(arrow)].compactMap { $0 }.joined(separator: " "))
+                        .foregroundStyle(.secondary)
+                }
+                Text("|").foregroundStyle(.secondary.opacity(0.5))
                 Text(ChatFormatting.iobCob(iob: appState.displayedIOB, cob: appState.calculations?.activeCarbsOnBoard))
                     .foregroundStyle(.secondary)
             }
-            .font(.subheadline)
+            .font(.footnote)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
         }
         .frame(maxWidth: .infinity)
-        .overlay(alignment: .trailing) { hitRatePill }
+        .overlay(alignment: .topTrailing) { hitRatePill }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
     }
@@ -198,7 +205,6 @@ struct ChatOverlayView: View {
                             }
                     }
                     let bubbles = model.bubbles
-                    let struck = ChatViewModel.struckExplanationIds(bubbles)
                     ForEach(Array(bubbles.enumerated()), id: \.element.id) { index, item in
                         if index == 0 || !Calendar.current.isDate(item.createdAt, inSameDayAs: bubbles[index - 1].createdAt) {
                             ChatDaySeparator(date: item.createdAt)
@@ -215,7 +221,6 @@ struct ChatOverlayView: View {
                                            onWrite: { inputFocused = true }),
                                        removal: removalActions,
                                        sickMode: sickActions,
-                                       struck: struck.contains(item.id),
                                        sentPhoto: model.sentPhotos[item.id])
                         .id(item.id)
                     }
@@ -278,18 +283,43 @@ struct ChatOverlayView: View {
         !model.isSending && (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || photo != nil)
     }
 
-    /// Floating Liquid Glass input on iOS 26 and later; the classic flat bar on earlier versions.
-    @ViewBuilder
+    /// Camera, a bordered field and the send button on one flat bar.
     private var inputArea: some View {
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            glassInputBar
-        } else {
-            classicInputBar
+        VStack(spacing: 0) {
+            Divider()
+            VStack(alignment: .leading, spacing: 8) {
+                photoPreview
+                HStack(alignment: .bottom, spacing: 10) {
+                    Button(action: { pickFoodPhoto(second: false) }) {
+                        Image(systemName: "camera")
+                            .font(.title2)
+                            .foregroundStyle(.secondary)
+                            .frame(width: 40, height: 40)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(model.isSending)
+                    .accessibilityLabel("Scan food or add a photo")
+                    draftField
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .background(DashboardTheme.bubble, in: RoundedRectangle(cornerRadius: 20))
+                        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.secondary.opacity(0.3)))
+                    Button(action: send) {
+                        Image(systemName: "paperplane.fill")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(canSend ? Color.black : Color.secondary)
+                            .frame(width: 40, height: 40)
+                            .background(canSend ? DashboardTheme.line : Color.secondary.opacity(0.18), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!canSend)
+                    .accessibilityLabel("Send")
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
         }
-        #else
-        classicInputBar
-        #endif
+        .background(DashboardTheme.background)
     }
 
     @ViewBuilder
@@ -357,81 +387,6 @@ struct ChatOverlayView: View {
             hint: angleHint,
             onCamera: { FoodCameraAuth.requestAndRun { showFoodCamera = true } },
             onLibrary: { showFoodLibrary = true })
-    }
-
-    #if compiler(>=6.2)
-    /// Glass capsule: round camera button, text field, round send button.
-    @available(iOS 26.0, *)
-    private var glassInputBar: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            photoPreview
-                .padding(.leading, 8)
-                .padding(.top, 6)
-            HStack(alignment: .bottom, spacing: 8) {
-                Button(action: { pickFoodPhoto(second: false) }) {
-                    Image(systemName: "camera")
-                        .font(.system(size: 18, weight: .medium))
-                        .foregroundStyle(Color.primary)
-                        .frame(width: 40, height: 40)
-                        .background(Color.primary.opacity(0.1), in: Circle())
-                }
-                .buttonStyle(.plain)
-                .disabled(model.isSending)
-                .accessibilityLabel("Scan food or add a photo")
-                draftField
-                    .padding(.vertical, 10)
-                Button(action: send) {
-                    Image(systemName: "arrow.up")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(canSend ? Color.white : Color.secondary)
-                        .frame(width: 40, height: 40)
-                        .background(canSend ? Color.accentColor : Color.primary.opacity(0.1), in: Circle())
-                }
-                .buttonStyle(.plain)
-                .disabled(!canSend)
-                .accessibilityLabel("Send")
-            }
-        }
-        .padding(6)
-        // Opaque fill so messages scrolling underneath don't show through the field; the glass
-        // effect still gives it the Liquid Glass edge and touch response.
-        .background(DashboardTheme.bubble,
-                    in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .padding(.horizontal, 16)
-        .padding(.bottom, 8)
-    }
-    #endif
-
-    private var classicInputBar: some View {
-        VStack(spacing: 0) {
-            Divider()
-            VStack(alignment: .leading, spacing: 6) {
-                photoPreview
-                HStack(alignment: .bottom, spacing: 10) {
-                    draftField
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(DashboardTheme.bubble, in: RoundedRectangle(cornerRadius: 18))
-                    Button(action: { pickFoodPhoto(second: false) }) {
-                        Image(systemName: "camera")
-                            .font(.title3)
-                            .padding(.bottom, 6)
-                    }
-                    .disabled(model.isSending)
-                    .accessibilityLabel("Scan food or add a photo")
-                    Button(action: send) {
-                        Image(systemName: "arrow.up.circle.fill")
-                            .font(.title)
-                    }
-                    .disabled(!canSend)
-                    .accessibilityLabel("Send")
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-        }
-        .background(DashboardTheme.background)
     }
 
     private func send() {

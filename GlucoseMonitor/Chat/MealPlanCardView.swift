@@ -32,7 +32,6 @@ struct MealPlanCardView: View {
     @State private var macroSheet: MacroSheetMode?
     @State private var showDoseEntry = false
     @State private var doseText = ""
-    @FocusState private var doseFocused: Bool
     /// The re-forecast of the typed dose; `recheck` nil = the request failed.
     @State private var preview: (units: Double, recheck: BackendAPI.DoseRecheck?)?
 
@@ -42,13 +41,13 @@ struct MealPlanCardView: View {
         }
         .sheet(isPresented: $showDoseEntry) { doseSheet }
         .sheet(isPresented: $showReplan) {
-            MealReplanSheet(initial: replanSeed) { actions.onReplan($0) }
+            MealWeightSheet(items: replanSeed, grams: totalGrams) { actions.onReplan($0) }
         }
         .sheet(item: $macroSheet) { mode in
             let p = card.payload
             let now = Date()
             MealMacrosSheet(initial: p.meal ?? midMacros,
-                            title: mode == .withoutInsulin ? "Eating without insulin" : "Edit meal",
+                            title: "Edit meal",
                             lower: MealPlanRules.ateAtLowerBound(p),
                             defaultTime: mode == .late ? MealPlanRules.lateMealDefault(p, now: now) : now) {
                 actions.onEat($0, $1)
@@ -57,7 +56,7 @@ struct MealPlanCardView: View {
     }
 
     enum MacroSheetMode: String, Identifiable {
-        case edit, late, withoutInsulin
+        case edit, late
         var id: String { rawValue }
     }
 
@@ -90,13 +89,16 @@ struct MealPlanCardView: View {
     private func plannedSection(now: Date) -> some View {
         let dose = MealPlanRules.advisedDose(card, now: now)
         let expired = MealPlanRules.isExpired(card, now: now)
-        if let title = foodTitle {
-            Text(title).font(.subheadline.weight(.semibold))
-        }
-        if let mass = totalMassText {
-            Text(mass)
-                .font(.title3.weight(.bold))
-                .monospacedDigit()
+        Label("AI Nutrition Analysis", systemImage: "sparkles")
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 2) {
+            if let title = foodTitle {
+                Text(title.prefix(1).uppercased() + title.dropFirst()).font(.title3.weight(.bold))
+            }
+            if let summary = summaryLine {
+                Text(summary).font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+            }
         }
         macroGrid
         if let dose {
@@ -115,30 +117,66 @@ struct MealPlanCardView: View {
             }
             planForecast
         } else if let why = MealPlanRules.noDoseExplanation(card, now: now, unit: unit) {
-            Label(why, systemImage: "exclamationmark.triangle.fill")
-                .font(.subheadline)
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.orange.opacity(0.5), lineWidth: 1))
+            // Still learning is information; every other reason for no dose is a warning.
+            notice(why, learning: !plan.stale && plan.refusalCode == "FORECAST_UNRELIABLE")
         }
-        HStack(spacing: 8) {
-            if let dose, dose > 0 {
-                Button("Took it") { actions.onTook(dose, MealPlanRules.advisedPause(card, now: now) ?? 0) }
-                    .buttonStyle(.borderedProminent)
-            } else {
-                Button("Log a dose\u{2026}") { doseText = ""; showDoseEntry = true }
-                    .buttonStyle(.bordered)
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                if let dose, dose > 0 {
+                    actionButton("Took it", icon: "checkmark.circle.fill", style: .primary) {
+                        actions.onTook(dose, MealPlanRules.advisedPause(card, now: now) ?? 0)
+                    }
+                } else {
+                    actionButton("Log Dose", icon: "plus.circle.fill", style: .primary) { hideKeyboard(); doseText = ""; showDoseEntry = true }
+                }
+                actionButton(expired ? "Re-plan" : "Edit Weight", icon: "pencil", style: .outline) { hideKeyboard(); showReplan = true }
             }
-            Button(expired ? "Re-plan" : "Edit") { showReplan = true }
-                .buttonStyle(.bordered)
-            Button("Not eating", action: actions.onSkip)
-                .buttonStyle(.bordered)
+            actionButton("Not Eating", icon: nil, style: .muted, action: actions.onSkip)
         }
         .disabled(actions.isBusy)
-        Button("Eating without insulin") { macroSheet = .withoutInsulin }
-            .font(.footnote)
-            .disabled(actions.isBusy)
+    }
+
+    private enum ActionStyle { case primary, outline, muted }
+
+    private func actionButton(_ title: String, icon: String?, style: ActionStyle,
+                              action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                if let icon { Image(systemName: icon) }
+                Text(title).multilineTextAlignment(.center).minimumScaleFactor(0.8)
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(style == .primary ? Color.black : DashboardTheme.line)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(style == .primary ? DashboardTheme.line : Color.secondary.opacity(style == .muted ? 0.18 : 0),
+                        in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10)
+                .stroke(Color.secondary.opacity(style == .outline ? 0.4 : 0)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func notice(_ text: String, learning: Bool) -> some View {
+        let color: Color = learning ? .blue : .orange
+        return HStack(alignment: .top, spacing: 10) {
+            Image(systemName: learning ? "info.circle.fill" : "exclamationmark.triangle.fill")
+                .foregroundStyle(color)
+            Text(text).fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.subheadline)
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(color.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(color.opacity(learning ? 0 : 0.5), lineWidth: 1))
+    }
+
+    /// "139.2 g total · ~390 kcal"
+    private var summaryLine: String? {
+        let kcal = MacroKind.kcal(carbs: Int(plan.carbs.mid.rounded()), protein: Int(plan.protein.mid.rounded()),
+                                  fat: Int(plan.fat.mid.rounded()))
+        let parts = [totalMassText, kcal > 0 ? "~\(kcal) kcal" : nil].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " \u{00B7} ")
     }
 
     private var replacedSection: some View {
@@ -173,44 +211,42 @@ struct MealPlanCardView: View {
         let advised = MealPlanRules.advisedDose(card, now: Date())
         // With a suggested dose, the edited dose keeps the plan's pause; without one it is logging only.
         let pause = (advised ?? 0) > 0 ? (MealPlanRules.advisedPause(card, now: Date()) ?? 0) : 0
-        return NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
-                    if let title = foodTitle {
-                        Text(title).font(.subheadline.weight(.semibold))
-                    }
-                    HStack(spacing: 8) {
-                        TextField("units", text: $doseText)
-                            .keyboardType(.decimalPad)
-                            .textFieldStyle(.roundedBorder)
-                            .font(.title2.weight(.bold))
-                            .frame(maxWidth: 120)
-                            .focused($doseFocused)
-                        Text("U")
-                    }
-                    if let units = previewUnits {
-                        previewSection(units)
-                    } else if advised != nil {
-                        planForecast
-                    }
+        // With a suggested dose there is a forecast to show under the field, so the window is taller.
+        let height: CGFloat = advised == nil ? 265 : 535
+        return ScrollView {
+            VStack(spacing: 14) {
+                Text("Your dose").font(.headline)
+                if let title = foodTitle {
+                    Text(title).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .navigationTitle("Your dose")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { showDoseEntry = false } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Log") {
-                        guard let units = enteredDose else { return }
-                        actions.onTook(units, pause)
-                        showDoseEntry = false
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    AutoFocusNumberField(text: $doseText)
+                        .frame(width: 120, height: 50)
+                    Text("U").foregroundStyle(.secondary)
+                }
+                MiniWindowButtons(confirm: "Log", icon: "plus.circle.fill", isEnabled: enteredDose != nil && !actions.isBusy,
+                                  onCancel: { showDoseEntry = false }) {
+                    guard let units = enteredDose else { return }
+                    actions.onTook(units, pause)
+                    showDoseEntry = false
+                }
+                if advised != nil {
+                    VStack(alignment: .leading, spacing: 10) {
+                        if let units = previewUnits {
+                            previewSection(units)
+                        } else {
+                            planForecast
+                        }
                     }
-                    .disabled(enteredDose == nil || actions.isBusy)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            .onAppear { doseFocused = true }
+            .padding(16)
+            .frame(maxWidth: .infinity)
+        }
+        .background(DashboardTheme.background.ignoresSafeArea())
+        .tint(DashboardTheme.line)
+        .presentationDetents([.height(height)])
             // Re-forecast shortly after typing stops; a new value cancels the pending one.
             .task(id: previewUnits) {
                 guard let units = previewUnits else { return }
@@ -220,7 +256,6 @@ struct MealPlanCardView: View {
                 guard !Task.isCancelled else { return }
                 preview = (units, recheck)
             }
-        }
         .interactiveDismissDisabled()
     }
 
@@ -284,6 +319,12 @@ struct MealPlanCardView: View {
 
     /// Sum of the stated portion weights, labelled so it is not read as carbohydrate grams.
     private var totalMassText: String? {
+        guard let grams = totalGrams else { return nil }
+        let shown = grams == grams.rounded() ? String(Int(grams.rounded())) : String(format: "%.1f", grams)
+        return "\(shown) g total"
+    }
+
+    private var totalGrams: Double? {
         let grams: Double?
         if let items = card.payload.items, items.contains(where: { $0.grams != nil }) {
             grams = items.compactMap(\.grams).reduce(0, +)
@@ -291,8 +332,7 @@ struct MealPlanCardView: View {
             grams = Self.grams(in: card.payload.description)
         }
         guard let grams, grams > 0 else { return nil }
-        let shown = grams == grams.rounded() ? String(Int(grams.rounded())) : String(format: "%.1f", grams)
-        return "\(shown) g total"
+        return grams
     }
 
     private static func grams(in text: String?) -> Double? {
@@ -319,25 +359,37 @@ struct MealPlanCardView: View {
         let share = DashboardTheme.shares([plan.carbs.mid, plan.fat.mid, plan.protein.mid, plan.fiber.mid])
         return VStack(spacing: 8) {
             HStack(spacing: 8) {
-                macroCell("carbs", plan.carbs, share: share[0], tint: .orange)
-                macroCell("fat", plan.fat, share: share[1], tint: .yellow)
+                macroCell(.carbs, plan.carbs, share: share[0])
+                macroCell(.fat, plan.fat, share: share[1])
             }
             HStack(spacing: 8) {
-                macroCell("protein", plan.protein, share: share[2], tint: .blue)
-                macroCell("fiber", plan.fiber, share: share[3], tint: DashboardTheme.good)
+                macroCell(.protein, plan.protein, share: share[2])
+                macroCell(.fiber, plan.fiber, share: share[3])
             }
         }
     }
 
-    private func macroCell(_ name: String, _ r: BackendAPI.NutritionRange, share: Double, tint: Color) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(name.capitalized).font(.caption.weight(.semibold)).foregroundStyle(tint)
-                Text(MealPlanRules.midText(r)).font(.headline).monospacedDigit()
+    private func macroCell(_ kind: MacroKind, _ r: BackendAPI.NutritionRange, share: Double) -> some View {
+        let tint = kind.color
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 4) {
+                Image(systemName: kind == .protein ? "dumbbell.fill" : kind.icon)
+                    .frame(height: 16)   // the symbols differ in height; tiles must not
+                Text(kind.title)
+                Spacer(minLength: 2)
+                if let range = MealPlanRules.rangeText(r) {
+                    Text("\(range)g")
+                        .font(.caption2)
+                        .monospacedDigit()
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(tint.opacity(0.18), in: Capsule())
+                }
             }
-            if let range = MealPlanRules.rangeText(r) {
-                Text(range).font(.caption2).foregroundStyle(.secondary)
-            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(tint)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            Text(MealPlanRules.midText(r)).font(.headline).monospacedDigit()
             ProgressView(value: share).tint(tint)
         }
         .padding(8)
@@ -363,9 +415,9 @@ struct MealPlanCardView: View {
                 Button("I ate at \(ChatFormatting.clock(due))") {
                     actions.onEat(nil, MealPlanRules.ateAtToSend(picked: due, lower: MealPlanRules.ateAtLowerBound(p), now: Date()))
                 }
-                .buttonStyle(.borderedProminent).tint(.orange)
-                Button("Other time\u{2026}") { macroSheet = .late }.buttonStyle(.bordered)
-                Button("Didn't eat", action: actions.onSkip).buttonStyle(.bordered)
+                .buttonStyle(CardButtonStyle(isPrimary: true, color: .orange))
+                Button("Other time\u{2026}") { macroSheet = .late }.buttonStyle(.cardOutline)
+                Button("Didn't eat", action: actions.onSkip).buttonStyle(.cardOutline)
             }
             .disabled(actions.isBusy)
         } else {
@@ -379,9 +431,9 @@ struct MealPlanCardView: View {
             }
             .frame(maxWidth: .infinity)
             HStack(spacing: 8) {
-                Button("Eating now") { actions.onEat(nil, nil) }.buttonStyle(.borderedProminent)
-                Button("Edit meal") { macroSheet = .edit }.buttonStyle(.bordered)
-                Button("Not eating", action: actions.onSkip).buttonStyle(.bordered)
+                Button("Eating now") { actions.onEat(nil, nil) }.buttonStyle(.cardPrimary)
+                Button("Edit meal") { macroSheet = .edit }.buttonStyle(.cardOutline)
+                Button("Not eating", action: actions.onSkip).buttonStyle(.cardOutline)
             }
             .disabled(actions.isBusy)
         }
@@ -531,61 +583,43 @@ struct MealPlanCardView: View {
     }
 }
 
-// MARK: - Edit: re-plan with edited items
+// MARK: - Edit: re-plan at a new weight
 
-/// Edit on a PLANNED card: change items and grams, then ask for a fresh plan through the chat.
-struct MealReplanSheet: View {
-    let initial: [BackendAPI.MealPlanItem]
+/// Edit on a PLANNED card: change the total weight, then ask for a fresh plan through the chat.
+struct MealWeightSheet: View {
+    let items: [BackendAPI.MealPlanItem]
+    let grams: Double?
     let onReplan: ([BackendAPI.MealPlanItem]) -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var rows: [Row] = []
+    @State private var text = ""
 
-    struct Row: Identifiable { let id = UUID(); var name: String; var grams: String }
-
-    var body: some View {
-        NavigationStack {
-            List {
-                Group {
-                    Section(footer: Text("Sends a new \u{201C}prepare me for\u{201D} message; you get a fresh plan.")) {
-                        ForEach($rows) { $row in
-                            HStack {
-                                TextField("food", text: $row.name)
-                                TextField("g", text: $row.grams)
-                                    .keyboardType(.decimalPad)
-                                    .multilineTextAlignment(.trailing)
-                                    .frame(width: 70)
-                                Text("g").foregroundStyle(.secondary)
-                            }
-                        }
-                        .onDelete { rows.remove(atOffsets: $0) }
-                        Button("Add item") { rows.append(Row(name: "", grams: "")) }
-                    }
-                }
-                .listRowBackground(DashboardTheme.card)
-            }
-            .dashboardList()
-            .navigationTitle("Edit meal")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Re-plan") { onReplan(items); dismiss() }.disabled(items.isEmpty)
-                }
-            }
-            .onAppear {
-                if rows.isEmpty {
-                    rows = initial.map { Row(name: $0.name, grams: $0.grams.map { ChatFormatting.backendNumber($0) } ?? "") }
-                }
-            }
-        }
+    private var total: Double? {
+        guard let value = Double(text.replacingOccurrences(of: ",", with: ".")), (1...2000).contains(value) else { return nil }
+        return value
     }
 
-    private var items: [BackendAPI.MealPlanItem] {
-        rows.compactMap { row in
-            let name = row.name.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !name.isEmpty else { return nil }
-            let grams = Double(row.grams.replacingOccurrences(of: ",", with: "."))
-            return .init(name: name, grams: grams.flatMap { (0.1...2000).contains($0) ? $0 : nil })
+    var body: some View {
+        VStack(spacing: 14) {
+            Text("Total weight").font(.headline)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                AutoFocusNumberField(text: $text)
+                    .frame(width: 140, height: 50)
+                Text("g").foregroundStyle(.secondary)
+            }
+            MiniWindowButtons(confirm: "Recalculate", icon: "arrow.clockwise", isEnabled: total != nil,
+                              onCancel: { dismiss() }) {
+                guard let total else { return }
+                onReplan(MealPlanRules.rescaled(items, to: total))
+                dismiss()
+            }
+        }
+        .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(DashboardTheme.background.ignoresSafeArea())
+        .tint(DashboardTheme.line)
+        .presentationDetents([.height(250)])
+        .onAppear {
+            if text.isEmpty, let grams { text = ChatFormatting.backendNumber(grams) }
         }
     }
 }

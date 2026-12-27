@@ -38,6 +38,18 @@ final class InjectionSiteRulesTests: XCTestCase {
         XCTAssertEqual(Set(InjectionZone.all.map(\.code)).count, 12)
     }
 
+    func testUsageLineSaysHowLongAgoTheZoneWasUsed() {
+        let now = Date()
+        func line(hoursAgo: Double) -> String {
+            InjectionSiteRules.usageLine(lastUsedAt: now.addingTimeInterval(-hoursAgo * 3600), now: now)
+        }
+        XCTAssertEqual(line(hoursAgo: 0.5), "Used less than an hour ago.")
+        XCTAssertEqual(line(hoursAgo: 5), "Last used 5 h ago.")
+        XCTAssertEqual(line(hoursAgo: 25), "Last used 1 day ago.")
+        XCTAssertEqual(line(hoursAgo: 121), "Last used 5 days ago.")
+        XCTAssertEqual(InjectionSiteRules.usageLine(lastUsedAt: nil, now: now), "Not used in the last 30 days.")
+    }
+
     func testSiteZoneDecodesOnNotes() throws {
         let json = #"{"id":"n1","timestamp":"2026-10-19T12:00:00","carbs":0,"insulin":2,"meal":"Correction","photoUrl":null,"siteZone":"abd_ul"}"#
         let note = try GlucoseMonitorAPI.jsonDecoder().decode(BackendAPI.GlucoseNote.self, from: Data(json.utf8))

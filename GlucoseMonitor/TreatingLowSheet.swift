@@ -174,7 +174,7 @@ struct TreatingLowSheet: View {
                         }
                         .frame(maxWidth: .infinity, minHeight: 56)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.cardPrimary)
                 }
             }
             HStack {
@@ -185,6 +185,7 @@ struct TreatingLowSheet: View {
                     if let grams = TreatingLow.customGrams(customGrams) { submit(grams) }
                 }
                 .disabled(TreatingLow.customGrams(customGrams) == nil)
+                .buttonStyle(.cardPrimary)
             }
             if failed {
                 Text("Couldn't log the carbs. Try again.")

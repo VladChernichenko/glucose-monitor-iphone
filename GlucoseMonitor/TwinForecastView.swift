@@ -61,7 +61,7 @@ struct TwinForecastView: View {
     private var navigator: some View {
         HStack(spacing: 8) {
             Button { step(-1) } label: { Image(systemName: "arrow.left").frame(width: 36, height: 36) }
-                .buttonStyle(.bordered)
+                .buttonStyle(.cardOutline)
                 .disabled(index <= 0)
                 .accessibilityLabel("Older log")
 
@@ -79,7 +79,7 @@ struct TwinForecastView: View {
             .foregroundStyle(.primary)
 
             Button { step(1) } label: { Image(systemName: "arrow.right").frame(width: 36, height: 36) }
-                .buttonStyle(.bordered)
+                .buttonStyle(.cardOutline)
                 .disabled(index >= anchors.count - 1)
                 .accessibilityLabel("Newer log")
         }

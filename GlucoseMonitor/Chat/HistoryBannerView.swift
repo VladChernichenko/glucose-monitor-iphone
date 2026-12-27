@@ -54,9 +54,9 @@ struct HistoryBannerView: View {
     private func choiceButtons(disabled: Bool) -> some View {
         HStack(spacing: 8) {
             Button("Use \(MealPlanRules.doseText(banner.historyUnits))") { onChoose(banner.historyUnits) }
-                .buttonStyle(.bordered)
+                .buttonStyle(.cardOutline)
             Button("Keep \(MealPlanRules.doseText(banner.modelUnits))") { onChoose(banner.modelUnits) }
-                .buttonStyle(.bordered)
+                .buttonStyle(.cardOutline)
         }
         .disabled(disabled)
     }
@@ -77,12 +77,12 @@ struct HistoryBannerView: View {
                     .font(.footnote)
                 if confirmed {
                     Text("Using \(dose) anyway.").font(.footnote.weight(.semibold))
-                    Button("Back", action: onBack).buttonStyle(.bordered).disabled(isBusy)
+                    Button("Back", action: onBack).buttonStyle(.cardOutline).disabled(isBusy)
                 } else {
                     HStack(spacing: 8) {
                         Button("Use \(dose) anyway", action: onConfirmRed)
-                            .buttonStyle(.borderedProminent).tint(.red)
-                        Button(backLabel(units), action: backAction(units)).buttonStyle(.bordered)
+                            .buttonStyle(CardButtonStyle(isPrimary: true, color: .red))
+                        Button(backLabel(units), action: backAction(units)).buttonStyle(.cardOutline)
                     }
                     .disabled(isBusy)
                 }
@@ -93,7 +93,7 @@ struct HistoryBannerView: View {
         case .amber:
             VStack(alignment: .leading, spacing: 6) {
                 Text("Lowest \(lowest ?? "--") with \(dose). Keep ~10 g carbs handy.").font(.footnote.weight(.semibold))
-                Button("Back", action: onBack).buttonStyle(.bordered).disabled(isBusy)
+                Button("Back", action: onBack).buttonStyle(.cardOutline).disabled(isBusy)
             }
             .padding(8)
             .background(Color.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: 8))
@@ -101,7 +101,7 @@ struct HistoryBannerView: View {
             HStack {
                 Label("\(dose) checked", systemImage: "checkmark.circle").font(.footnote.weight(.semibold))
                 Spacer()
-                Button("Back", action: onBack).buttonStyle(.bordered).disabled(isBusy)
+                Button("Back", action: onBack).buttonStyle(.cardOutline).disabled(isBusy)
             }
         case nil:
             choiceButtons(disabled: isBusy)

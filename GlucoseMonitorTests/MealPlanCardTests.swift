@@ -126,7 +126,7 @@ final class MealPlanCardTests: XCTestCase {
         XCTAssertEqual(p.skippedAt, local("2026-10-31T12:03:00"))
     }
 
-    func testHistoryRowWithMealPlanIntentBecomesCardPlusExplanation() throws {
+    func testHistoryRowWithMealPlanIntentBecomesTheCard() throws {
         let json = """
         [{"id":"a1","createdAt":"2026-10-31T11:00:05Z","role":"ASSISTANT","text":"Bread is most of the carbs.",
           "intent":"meal_plan","hasPhoto":false,"noteIds":[],"payload":\(payloadJSON(state: "PLANNED"))},
@@ -135,10 +135,9 @@ final class MealPlanCardTests: XCTestCase {
         """
         let rows = try GlucoseMonitorAPI.jsonDecoder().decode([BackendAPI.ChatMessageDTO].self, from: Data(json.utf8))
         let items = ChatViewModel.items(fromNewestFirst: rows)
-        XCTAssertEqual(items.count, 3)
+        XCTAssertEqual(items.count, 2)
         guard case .mealPlan(let c) = items[1].kind else { return XCTFail("expected a plan card") }
         XCTAssertEqual(c.messageId, "a1")
-        XCTAssertEqual(items[2].kind, .assistant(text: "Bread is most of the carbs."))
     }
 
     // MARK: - Display rules
@@ -303,13 +302,12 @@ final class MealPlanCardTests: XCTestCase {
                                .done(.init(userMessageId: "u1", assistantMessageId: "a1", intent: "meal_plan"))]
         let vm = makeVM(fake, now: local("2026-10-31T12:00:00"))
         await vm.send(text: "prepare me", photoJPEG: nil)
-        guard vm.items.count == 3, case .mealPlan = vm.items[1].kind else {
-            return XCTFail("expected user, plan, reply; got \(vm.items.map(\.kind))")
+        guard vm.items.count == 2, case .mealPlan = vm.items[1].kind else {
+            return XCTFail("expected user, plan; got \(vm.items.map(\.kind))")
         }
-        XCTAssertEqual(vm.items[2].kind, .assistant(text: "Explanation."))
     }
 
-    func testStreamedPlanAndExplanationAppearTogetherAfterDone() async throws {
+    func testStreamedPlanAppearsOnlyAfterTheStreamEnds() async throws {
         let fake = ChatViewModelTests.FakeAssistantService()
         let vm = makeVM(fake, now: local("2026-10-31T12:00:00"))
         var sawPlanBeforeDone = false
@@ -324,25 +322,23 @@ final class MealPlanCardTests: XCTestCase {
         // Inject a probe: after plan+token, card should be absent; flush happens when send returns.
         await vm.send(text: "prepare me for soup", photoJPEG: nil)
         XCTAssertFalse(sawPlanBeforeDone, "plan card must not appear before the stream finishes")
-        XCTAssertEqual(vm.items.count, 3)
+        XCTAssertEqual(vm.items.count, 2)
         guard case .mealPlan(let c) = vm.items[1].kind else { return XCTFail("card missing") }
         XCTAssertEqual(c.messageId, "a1")
         XCTAssertEqual(c.payload.phase, .planned)
-        XCTAssertEqual(vm.items[2].kind, .assistant(text: "Bread is most of the carbs."))
     }
 
-    func testStreamedPlanBecomesCardBeforeExplanation() async throws {
+    func testStreamedPlanBecomesACard() async throws {
         let fake = ChatViewModelTests.FakeAssistantService()
         let vm = makeVM(fake, now: local("2026-10-31T12:00:00"))
         try await streamPlan(vm, fake)
-        XCTAssertEqual(vm.items.count, 3)
+        XCTAssertEqual(vm.items.count, 2)
         guard case .mealPlan(let c) = vm.items[1].kind else { return XCTFail("card missing") }
         XCTAssertEqual(c.messageId, "a1")
         XCTAssertEqual(c.payload.phase, .planned)
-        XCTAssertEqual(vm.items[2].kind, .assistant(text: "Bread is most of the carbs."))
     }
 
-    // MARK: - Struck-through explanation (declined or deleted plans)
+    // MARK: - Reply text that comes with a plan
 
     private func historyRows(state: String, extra: String = "") throws -> [BackendAPI.ChatMessageDTO] {
         let json = """
@@ -354,52 +350,19 @@ final class MealPlanCardTests: XCTestCase {
         return try GlucoseMonitorAPI.jsonDecoder().decode([BackendAPI.ChatMessageDTO].self, from: Data(json.utf8))
     }
 
-    func testOpenPlanExplanationIsNotStruck() throws {
+    func testPlanFromHistoryShowsOnlyItsCard() throws {
         let items = ChatViewModel.items(fromNewestFirst: try historyRows(state: "PLANNED"))
-        XCTAssertEqual(ChatViewModel.struckExplanationIds(items), [])
+        XCTAssertEqual(items.map(\.id), ["u1", "a1"])
     }
 
-    func testSkippedPlanInHistoryStrikesItsExplanation() throws {
-        let items = ChatViewModel.items(fromNewestFirst: try historyRows(
-            state: "SKIPPED", extra: #","skippedAt":"2026-10-31T12:03:00""#))
-        XCTAssertEqual(ChatViewModel.struckExplanationIds(items), ["a1-text"])
-    }
-
-    func testPlanWithDeletedNotesInHistoryStrikesItsExplanation() throws {
-        let items = ChatViewModel.items(fromNewestFirst: try historyRows(
-            state: "EATEN", extra: tookExtra + #","mealNoteId":"n2","notesDeleted":true"#))
-        XCTAssertEqual(ChatViewModel.struckExplanationIds(items), ["a1-text"])
-    }
-
-    func testPlanWithDeletedMealNoteInHistoryStrikesItsExplanation() throws {
-        let items = ChatViewModel.items(fromNewestFirst: try historyRows(
-            state: "EATEN", extra: tookExtra + #","mealNoteId":"n2","mealDeleted":true"#))
-        XCTAssertEqual(ChatViewModel.struckExplanationIds(items), ["a1-text"])
-    }
-
-    func testNotEatingStrikesTheStreamedExplanation() async throws {
+    func testStreamedPlanShowsNoTextAfterItsCard() async throws {
         let fake = ChatViewModelTests.FakeAssistantService()
         let vm = makeVM(fake, now: local("2026-10-31T12:00:00"))
+
         try await streamPlan(vm, fake)
-        XCTAssertEqual(ChatViewModel.struckExplanationIds(vm.items), [])
-        fake.planResult = .success(try actionResult("SKIPPED", extra: #","skippedAt":"2026-10-31T12:03:00""#))
 
-        await vm.skipPlan(messageId: "a1")
-
-        XCTAssertEqual(ChatViewModel.struckExplanationIds(vm.items), [vm.items[2].id])
-    }
-
-    func testDashboardDeletionStrikesTheExplanationOnRefresh() async throws {
-        let fake = ChatViewModelTests.FakeAssistantService()
-        fake.pages = [try historyRows(state: "EATEN", extra: tookExtra + #","mealNoteId":"n2""#),
-                      try historyRows(state: "EATEN", extra: tookExtra + #","mealNoteId":"n2","notesDeleted":true"#)]
-        let vm = makeVM(fake, now: local("2026-10-31T12:30:00"))
-        await vm.loadInitial()
-        XCTAssertEqual(ChatViewModel.struckExplanationIds(vm.items), [])
-
-        await vm.refreshLoggedUndoState()
-
-        XCTAssertEqual(ChatViewModel.struckExplanationIds(vm.items), ["a1-text"])
+        XCTAssertFalse(vm.items.contains { if case .assistant = $0.kind { return true } else { return false } })
+        XCTAssertEqual(planCard(vm)?.messageId, "a1")
     }
 
     func testTookSendsPlanDoseAndPauseAndUpdatesCard() async throws {
