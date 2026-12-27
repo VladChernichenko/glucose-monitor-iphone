@@ -80,12 +80,12 @@ extension WatchGlance {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         reading = (try? c.decodeIfPresent(Reading.self, forKey: .reading)) ?? nil
         staleCause = (try? c.decodeIfPresent(StaleCause.self, forKey: .staleCause)) ?? .unknown
-        // The diary build drops the forecast, the advice strip, IOB and COB as they arrive.
+        // The diary build drops the forecast and the advice strip as they arrive.
         let advice = AppFlavor.advice
         twoHourPredictionMmol = advice ? (try? c.decodeIfPresent(Double.self, forKey: .twoHourPredictionMmol)) ?? nil : nil
         watch = advice ? (try? c.decodeIfPresent(WatchStrip.self, forKey: .watch)) ?? nil : nil
         history = (try? c.decodeIfPresent([Point].self, forKey: .history)) ?? nil
-        iob = advice ? (try? c.decodeIfPresent(Double.self, forKey: .iob)) ?? nil : nil
-        cob = advice ? (try? c.decodeIfPresent(Double.self, forKey: .cob)) ?? nil : nil
+        iob = (try? c.decodeIfPresent(Double.self, forKey: .iob)) ?? nil
+        cob = (try? c.decodeIfPresent(Double.self, forKey: .cob)) ?? nil
     }
 }

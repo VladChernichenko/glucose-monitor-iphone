@@ -84,7 +84,7 @@ struct GlucoseHighContrastWidget: Widget {
         .configurationDisplayName("Glucose - High Contrast")
         .description(AppFlavor.advice
             ? "Big, high-contrast glucose, trend, 2h forecast, IOB and COB for the Lock Screen."
-            : "Big, high-contrast glucose and trend for the Lock Screen.")
+            : "Big, high-contrast glucose, trend, IOB and COB for the Lock Screen.")
         .supportedFamilies([.accessoryRectangular, .accessoryCircular, .accessoryInline])
     }
 }
@@ -130,10 +130,8 @@ struct HighContrastGlucoseView: View {
                 }
                 Spacer(minLength: 0)
                 VStack(alignment: .trailing, spacing: 0) {
-                    if AppFlavor.advice {
-                        Text("IOB \(iobText)")
-                        Text("COB \(cobText)")
-                    }
+                    Text("IOB \(iobText)")
+                    Text("COB \(cobText)")
                     Text(ageText)
                 }
                 .font(.system(size: 11, weight: .bold, design: .rounded))
@@ -169,7 +167,7 @@ struct HighContrastGlucoseView: View {
         if stale {
             Text("Glucose -- · \(ageText)")
         } else {
-            Text("\(currentText) \(trendText)\(forecastText.map { " \($0)" } ?? "")\(AppFlavor.advice ? " · IOB \(iobText)" : "") · \(ageText)")
+            Text("\(currentText) \(trendText)\(forecastText.map { " \($0)" } ?? "") · IOB \(iobText) · \(ageText)")
         }
     }
 

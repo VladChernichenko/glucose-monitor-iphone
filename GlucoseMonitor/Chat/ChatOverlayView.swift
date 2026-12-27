@@ -162,11 +162,9 @@ struct ChatOverlayView: View {
                     Text([arrow, DashboardTheme.trendWord(arrow)].compactMap { $0 }.joined(separator: " "))
                         .foregroundStyle(.secondary)
                 }
-                if AppFlavor.advice {
-                    Text("|").foregroundStyle(.secondary.opacity(0.5))
-                    Text(ChatFormatting.iobCob(iob: appState.displayedIOB, cob: appState.calculations?.activeCarbsOnBoard))
-                        .foregroundStyle(.secondary)
-                }
+                Text("|").foregroundStyle(.secondary.opacity(0.5))
+                Text(ChatFormatting.iobCob(iob: appState.displayedIOB, cob: appState.calculations?.activeCarbsOnBoard))
+                    .foregroundStyle(.secondary)
             }
             .font(.footnote)
             .lineLimit(1)

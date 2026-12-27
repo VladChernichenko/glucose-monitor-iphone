@@ -112,12 +112,10 @@ private struct GlanceView: View {
                     line(strip.title).foregroundStyle(.green)
                 }
 
-                if AppFlavor.advice {
-                    HStack(spacing: 5) {
-                        TileView(title: "COB", amount: p.cobText, icon: "fork.knife", color: .orange)
-                        TileView(title: "IOB", amount: p.iobText, icon: "syringe.fill",
-                                 color: Color(red: 0.25, green: 0.6, blue: 1))
-                    }
+                HStack(spacing: 5) {
+                    TileView(title: "COB", amount: p.cobText, icon: "fork.knife", color: .orange)
+                    TileView(title: "IOB", amount: p.iobText, icon: "syringe.fill",
+                             color: Color(red: 0.25, green: 0.6, blue: 1))
                 }
             }
 

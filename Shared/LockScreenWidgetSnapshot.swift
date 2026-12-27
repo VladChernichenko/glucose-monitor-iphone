@@ -183,8 +183,8 @@ extension LockScreenWidgetSnapshot {
         new.status = reading.mmol < 3.9 ? "low" : reading.mmol < 10 ? "normal" : reading.mmol < 13.9 ? "high" : "critical"
         new.dataStale = glance.staleCause != "NONE"
         new.twoHourPredictionMmol = AppFlavor.advice ? glance.twoHourPredictionMmol : nil
-        new.iobUnits = AppFlavor.advice ? glance.iob : nil
-        new.cobGrams = AppFlavor.advice ? glance.cob : nil
+        new.iobUnits = glance.iob
+        new.cobGrams = glance.cob
         if let history = glance.history, history.count >= 2 {
             new.chartPoints = history.map { ChartPoint(time: Date(timeIntervalSince1970: $0.at / 1000), mmol: $0.mmol) }
             let delta = history[history.count - 1].mmol - history[history.count - 2].mmol

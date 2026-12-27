@@ -34,7 +34,7 @@ enum GlucoseUnit {
 }
 
 /// Which build this is. The App Store build (`APPSTORE`, see `Config/AppStore.xcconfig`) is a diabetes
-/// diary: no forecast, dose advice, IOB / COB or coefficient fitting anywhere. Lives in this file
+/// diary: no forecast, dose advice or coefficient fitting anywhere. IOB and COB are shown. Lives in this file
 /// because every target (app, widgets, watch, complication) already compiles it.
 enum AppFlavor {
 #if APPSTORE

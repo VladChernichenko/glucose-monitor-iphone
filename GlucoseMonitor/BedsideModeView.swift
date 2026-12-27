@@ -64,7 +64,7 @@ struct BedsideModeView: View {
             return convertGlucose(v, from: reading.unit, to: unit)
         }
 
-        let predValue: Double? = calc?.predictionPath?.last?.predictedGlucose
+        let predValue: Double? = AppFlavor.advice ? calc?.predictionPath?.last?.predictedGlucose : nil
 
         let cobStr = calc.map { String(format: "%.0fg", $0.activeCarbsOnBoard) } ?? "--"
         let iobStr = appState.displayedIOB.map { String(format: "%.2fu", $0) } ?? "--"

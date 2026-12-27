@@ -280,22 +280,20 @@ struct GlucoseLockWidgetEntryView: View {
                 .font(.system(size: compact ? 11 : 13, weight: .medium, design: .rounded))
                 .foregroundStyle(.white.opacity(0.4))
             Spacer(minLength: 0)
-            if AppFlavor.advice {
-                HStack(spacing: 4) {
-                    Image(systemName: "fork.knife")
-                        .font(.system(size: iconSize - 1, weight: .medium))
-                    Text(cobText)
-                }
-                .font(valueFont)
-                .foregroundStyle(glurooCobColor)
-                HStack(spacing: 4) {
-                    Image(systemName: "syringe.fill")
-                        .font(.system(size: iconSize - 1, weight: .medium))
-                    Text(iobShortText)
-                }
-                .font(valueFont)
-                .foregroundStyle(glurooIobColor)
+            HStack(spacing: 4) {
+                Image(systemName: "fork.knife")
+                    .font(.system(size: iconSize - 1, weight: .medium))
+                Text(cobText)
             }
+            .font(valueFont)
+            .foregroundStyle(glurooCobColor)
+            HStack(spacing: 4) {
+                Image(systemName: "syringe.fill")
+                    .font(.system(size: iconSize - 1, weight: .medium))
+                Text(iobShortText)
+            }
+            .font(valueFont)
+            .foregroundStyle(glurooIobColor)
             Spacer(minLength: 0)
         }
         .padding(.vertical, compact ? 6 : 12)
@@ -383,18 +381,16 @@ struct GlucoseLockWidgetEntryView: View {
             GlucoseSparkline(points: snapshot.chartPointsMmol())
                 .frame(height: 12)
                 .clipShape(RoundedRectangle(cornerRadius: 2))
-            if AppFlavor.advice {
-                VStack(spacing: 0) {
-                    Text(cobText)
-                        .font(.system(size: 8, weight: .semibold))
-                        .monospacedDigit()
-                    Text(iobText)
-                        .font(.system(size: 8, weight: .semibold))
-                        .monospacedDigit()
-                }
-                .foregroundStyle(.white.opacity(0.9))
-                .minimumScaleFactor(0.5)
+            VStack(spacing: 0) {
+                Text(cobText)
+                    .font(.system(size: 8, weight: .semibold))
+                    .monospacedDigit()
+                Text(iobText)
+                    .font(.system(size: 8, weight: .semibold))
+                    .monospacedDigit()
             }
+            .foregroundStyle(.white.opacity(0.9))
+            .minimumScaleFactor(0.5)
         }
     }
 
@@ -402,16 +398,14 @@ struct GlucoseLockWidgetEntryView: View {
         HStack(spacing: 5) {
             Text(glucoseHeadline(snapshot))
                 .font(.subheadline.weight(.bold))
-            if AppFlavor.advice {
-                Text(cobText)
-                    .font(.footnote.weight(.semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(.white.opacity(0.85))
-                Text(iobText)
-                    .font(.footnote.weight(.semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(.white.opacity(0.85))
-            }
+            Text(cobText)
+                .font(.footnote.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(.white.opacity(0.85))
+            Text(iobText)
+                .font(.footnote.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(.white.opacity(0.85))
         }
         .foregroundStyle(.white)
         .minimumScaleFactor(0.7)
@@ -508,14 +502,12 @@ struct HomeGlucoseView: View {
         }
     }
 
-    @ViewBuilder private var tiles: some View {
-        if AppFlavor.advice {
-            HStack(spacing: big ? 10 : 6) {
-                tile("COB", stale ? nil : snapshot.cobGrams.map { String(format: "%.0f g", $0) }, icon: "fork.knife",
-                     color: .orange)
-                tile("IOB", stale ? nil : snapshot.iobUnits.map { String(format: "%.2f u", $0) }, icon: "syringe.fill",
-                     color: Color(red: 0.25, green: 0.6, blue: 1))
-            }
+    private var tiles: some View {
+        HStack(spacing: big ? 10 : 6) {
+            tile("COB", stale ? nil : snapshot.cobGrams.map { String(format: "%.0f g", $0) }, icon: "fork.knife",
+                 color: .orange)
+            tile("IOB", stale ? nil : snapshot.iobUnits.map { String(format: "%.2f u", $0) }, icon: "syringe.fill",
+                 color: Color(red: 0.25, green: 0.6, blue: 1))
         }
     }
 

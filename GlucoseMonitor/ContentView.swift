@@ -811,30 +811,28 @@ struct DashboardView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
 
-                        if AppFlavor.advice {
-                            VStack(alignment: .leading, spacing: 10) {
-                                compactStackedMetric(icon: "fork.knife", title: "COB", value: cobStr, tint: Self.dashboardCobTint,
-                                                     share: DashboardTheme.remaining(calc?.activeCarbsOnBoard, of: recentTotals(at: date).carbs))
-                                compactStackedMetric(icon: "syringe.fill", title: "IOB", value: iobStr, tint: Self.dashboardIobTint,
-                                                     share: DashboardTheme.remaining(appState.displayedIOB, of: recentTotals(at: date).insulin))
-                                if appState.calculationsStale {
-                                    HStack(spacing: 3) {
-                                        Image(systemName: "exclamationmark.triangle.fill")
-                                            .font(.caption2)
-                                        Text("Stale")
-                                            .font(.caption2.weight(.semibold))
-                                    }
-                                    .foregroundStyle(.orange)
+                        VStack(alignment: .leading, spacing: 10) {
+                            compactStackedMetric(icon: "fork.knife", title: "COB", value: cobStr, tint: Self.dashboardCobTint,
+                                                 share: DashboardTheme.remaining(calc?.activeCarbsOnBoard, of: recentTotals(at: date).carbs))
+                            compactStackedMetric(icon: "syringe.fill", title: "IOB", value: iobStr, tint: Self.dashboardIobTint,
+                                                 share: DashboardTheme.remaining(appState.displayedIOB, of: recentTotals(at: date).insulin))
+                            if appState.calculationsStale {
+                                HStack(spacing: 3) {
+                                    Image(systemName: "exclamationmark.triangle.fill")
+                                        .font(.caption2)
+                                    Text("Stale")
+                                        .font(.caption2.weight(.semibold))
                                 }
+                                .foregroundStyle(.orange)
                             }
-                            .frame(width: 118, alignment: .leading)
-                            .padding(12)
-                            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.primary.opacity(0.05)))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                    .strokeBorder(appState.calculationsStale ? Color.orange.opacity(0.4) : DashboardTheme.border, lineWidth: 1)
-                            )
                         }
+                        .frame(width: 118, alignment: .leading)
+                        .padding(12)
+                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.primary.opacity(0.05)))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .strokeBorder(appState.calculationsStale ? Color.orange.opacity(0.4) : DashboardTheme.border, lineWidth: 1)
+                        )
                     }
 
                     if AppFlavor.advice, pre.visible {
@@ -877,16 +875,14 @@ struct DashboardView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
 
-                        if AppFlavor.advice {
-                            VStack(alignment: .leading, spacing: 8) {
-                                compactStackedMetric(icon: "fork.knife", title: "COB", value: cobStr, tint: Self.dashboardCobTint, share: nil)
-                                compactStackedMetric(icon: "syringe.fill", title: "IOB", value: iobStr, tint: Self.dashboardIobTint, share: nil)
-                            }
-                            .padding(.vertical, 10)
-                            .padding(.horizontal, 12)
-                            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.primary.opacity(0.04)))
-                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.primary.opacity(0.06), lineWidth: 1))
+                        VStack(alignment: .leading, spacing: 8) {
+                            compactStackedMetric(icon: "fork.knife", title: "COB", value: cobStr, tint: Self.dashboardCobTint, share: nil)
+                            compactStackedMetric(icon: "syringe.fill", title: "IOB", value: iobStr, tint: Self.dashboardIobTint, share: nil)
                         }
+                        .padding(.vertical, 10)
+                        .padding(.horizontal, 12)
+                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.primary.opacity(0.04)))
+                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.primary.opacity(0.06), lineWidth: 1))
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
