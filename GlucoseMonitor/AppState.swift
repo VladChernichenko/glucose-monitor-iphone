@@ -1000,6 +1000,20 @@ final class AppState: ObservableObject {
         }
     }
 
+    /// Uploads a new meal photo for an existing note. False when the upload failed.
+    func replaceNotePhoto(id: String, image: UIImage) async -> Bool {
+        do {
+            let updated = try await BackendAPI.uploadNotePhoto(noteId: id, image: image)
+            // The address may not change with the picture, so the cached one has to go.
+            if let url = updated.photoUrl { NotePhotoCache.shared.forget(url) }
+            if let idx = notes.firstIndex(where: { $0.id == id }) { notes[idx] = updated }
+            return true
+        } catch {
+            errorMessage = "Failed to upload photo: \(error.localizedDescription)"
+            return false
+        }
+    }
+
     func updateNote(id: String, body: BackendAPI.UpdateNoteBody) async {
         // iOS-2 fix: surface errors instead of silently swallowing them with try?
         do {

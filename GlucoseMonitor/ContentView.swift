@@ -1436,6 +1436,7 @@ struct NotePhotoThumbnail: View {
     var height: CGFloat = 52
     var contentMode: ContentMode = .fill
     @State private var image: UIImage?
+    @ObservedObject private var cache = NotePhotoCache.shared
 
     var body: some View {
         Group {
@@ -1452,7 +1453,7 @@ struct NotePhotoThumbnail: View {
                     .overlay(Image(systemName: "photo").foregroundStyle(.secondary))
             }
         }
-        .task(id: urlString) {
+        .task(id: "\(cache.revision)|\(urlString)") {
             image = await NotePhotoCache.shared.image(for: urlString, maxPixel: maxPixel)
         }
     }
@@ -1468,12 +1469,15 @@ struct NotePhotoThumbnail: View {
 /// kept in memory, so list rows scroll without re-downloading or re-decoding. Concurrent requests for
 /// the same photo share one download.
 @MainActor
-final class NotePhotoCache {
+final class NotePhotoCache: ObservableObject {
     static let shared = NotePhotoCache()
 
     private let images = NSCache<NSString, UIImage>()
     private let data = NSCache<NSString, NSData>()
     private var inFlight: [String: Task<Data?, Never>] = [:]
+    private var sizes: Set<Int> = []
+    /// Bumped when a photo is replaced, so thumbnails load it again.
+    @Published private(set) var revision = 0
 
     private init() {
         images.countLimit = 200
@@ -1490,7 +1494,14 @@ final class NotePhotoCache {
         guard let bytes = await bytes(for: urlString),
               let decoded = Self.downsample(bytes, maxPixel: maxPixel) else { return nil }
         images.setObject(decoded, forKey: key)
+        sizes.insert(maxPixel)
         return decoded
+    }
+
+    func forget(_ urlString: String) {
+        data.removeObject(forKey: urlString as NSString)
+        for size in sizes { images.removeObject(forKey: Self.key(urlString, size)) }
+        revision += 1
     }
 
     /// Show a photo the user just took without waiting for the round trip to the backend.
