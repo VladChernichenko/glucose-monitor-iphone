@@ -110,8 +110,9 @@ final class WatchSharedTests: XCTestCase {
         XCTAssertEqual(WatchHandoff.Message.decode(WatchHandoff.Message.signedOut.encode()), .signedOut)
     }
 
-    func testDecodeDisplayUnitAndRequest() {
-        XCTAssertEqual(WatchHandoff.Message.decode(WatchHandoff.Message.displayUnit("mmol/L").encode()), .displayUnit("mmol/L"))
+    func testDecodeSettingsAndRequest() {
+        let settings = WatchHandoff.Message.settings(displayUnit: "mmol/L", backendURL: "http://10.0.0.2:8080")
+        XCTAssertEqual(WatchHandoff.Message.decode(settings.encode()), settings)
         XCTAssertEqual(WatchHandoff.Message.decode(WatchHandoff.Message.requestSession.encode()), .requestSession)
     }
 

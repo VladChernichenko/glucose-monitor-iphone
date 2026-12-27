@@ -76,7 +76,8 @@ final class WatchSessionReceiver: NSObject, WCSessionDelegate, ObservableObject 
                 GlanceStore.clear()
                 isSignedIn = false
                 generation += 1
-            case let .displayUnit(unit):
+            case let .settings(unit, url):
+                GlucoseMonitorAPI.storeBackendBaseURL(url)
                 ud.set(unit, forKey: GlucoseMonitorAPI.StorageKey.glucoseDisplayUnit)
                 generation += 1
             case .requestSession:

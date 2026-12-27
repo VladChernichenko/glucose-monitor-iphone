@@ -1,3 +1,4 @@
+import WatchConnectivity
 import XCTest
 @testable import GlucoseMonitor
 
@@ -82,11 +83,35 @@ final class WatchSessionBridgeTests: XCTestCase {
         XCTAssertTrue(transport.transferred.isEmpty)
     }
 
-    func testUnitChangeUpdatesContext() {
-        bridge().displayUnitChanged("mg/dL")
+    private let settings = WatchHandoff.Message.settings(displayUnit: "mmol/L", backendURL: "https://api.example")
 
-        XCTAssertEqual(transport.contexts.count, 1)
-        XCTAssertEqual(WatchHandoff.Message.decode(transport.contexts[0]), .displayUnit("mg/dL"))
+    func testSettingsSyncSendsServerAddressAndUnit() {
+        bridge().syncSettings()
+
+        XCTAssertEqual(transport.contexts.map { WatchHandoff.Message.decode($0) }, [settings])
+        XCTAssertEqual(issued, 0, "keeping the watch's settings current must not mint a session")
+    }
+
+    func testSettingsSyncWithoutWatchAppSendsNothing() {
+        transport.canReachWatchApp = false
+
+        bridge().syncSettings()
+
+        XCTAssertTrue(transport.contexts.isEmpty)
+    }
+
+    /// The context outlives a session message and is re-applied on every watch launch, so it must not be older.
+    func testPushSessionAlsoRefreshesSettings() async {
+        await bridge().pushSession()
+
+        XCTAssertEqual(transport.contexts.map { WatchHandoff.Message.decode($0) }, [settings])
+    }
+
+    /// A watch that already has a session never asks again, so every phone launch re-sends the address.
+    func testActivationSendsSettings() {
+        bridge().session(WCSession.default, activationDidCompleteWith: .activated, error: nil)
+
+        XCTAssertEqual(transport.contexts.map { WatchHandoff.Message.decode($0) }, [settings])
     }
 
     func testRequestSessionMessageTriggersPush() async {

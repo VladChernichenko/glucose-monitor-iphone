@@ -161,7 +161,7 @@ final class AppState: ObservableObject {
         preferredGlucoseUnit = unit
         GlucoseMonitorAPI.sharedDefaults().set(unit, forKey: GlucoseMonitorAPI.StorageKey.glucoseDisplayUnit)
         persistWidgetSnapshot()
-        WatchSessionBridge.shared.displayUnitChanged(unit)
+        WatchSessionBridge.shared.syncSettings()
     }
 
     func setDataSource(_ source: String) {

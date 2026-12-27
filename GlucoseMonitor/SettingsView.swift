@@ -555,6 +555,7 @@ private struct BackendSettingsDetailView: View {
                 }
                 .onChange(of: backendPreset) { newValue in
                     GlucoseMonitorAPI.storeBackendBaseURL(newValue.url)
+                    WatchSessionBridge.shared.syncSettings()
                     onChange()
                 }
 
@@ -573,6 +574,7 @@ private struct BackendSettingsDetailView: View {
                                 if filtered != newIP { localIP = filtered; return }
                                 GlucoseMonitorAPI.storeLocalIP(filtered)
                                 GlucoseMonitorAPI.storeBackendBaseURL(GlucoseMonitorAPI.localBackendURL())
+                                WatchSessionBridge.shared.syncSettings()
                                 onChange()
                             }
                     }

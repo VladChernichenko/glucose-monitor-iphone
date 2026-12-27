@@ -23,7 +23,7 @@ final class WCSessionTransport: WatchTransport {
 }
 
 /// Gives the Apple Watch its own session (a separate token chain, so phone and watch never spend each
-/// other's single-use refresh tokens) and keeps it in step with sign-out and the display unit.
+/// other's single-use refresh tokens) and keeps it in step with sign-out, the server address and the display unit.
 final class WatchSessionBridge: NSObject, WCSessionDelegate {
 
     static let shared = WatchSessionBridge(
@@ -68,6 +68,7 @@ final class WatchSessionBridge: NSObject, WCSessionDelegate {
             transport.transferUserInfo(WatchHandoff.Message.session(
                 accessToken: access, refreshToken: refresh, backendURL: c.backendURL,
                 displayUnit: c.displayUnit, dataSource: c.dataSource).encode())
+            syncSettings()
         } catch {
             // The watch asks again (it sends requestSession whenever it has no session).
         }
@@ -79,9 +80,12 @@ final class WatchSessionBridge: NSObject, WCSessionDelegate {
         transport.transferUserInfo(WatchHandoff.Message.signedOut.encode())
     }
 
-    func displayUnitChanged(_ unit: String) {
+    /// Latest value wins, so this is safe to call on every launch and every change.
+    func syncSettings() {
         guard transport.canReachWatchApp else { return }
-        try? transport.updateApplicationContext(WatchHandoff.Message.displayUnit(unit).encode())
+        let c = context()
+        try? transport.updateApplicationContext(
+            WatchHandoff.Message.settings(displayUnit: c.displayUnit, backendURL: c.backendURL).encode())
     }
 
     /// A message from the watch (live message or queued user info).
@@ -93,7 +97,10 @@ final class WatchSessionBridge: NSObject, WCSessionDelegate {
     // MARK: WCSessionDelegate
 
     func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState,
-                 error: Error?) {}
+                 error: Error?) {
+        guard activationState == .activated else { return }
+        syncSettings()
+    }
 
     func sessionDidBecomeInactive(_ session: WCSession) {}
 

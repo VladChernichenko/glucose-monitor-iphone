@@ -10,8 +10,8 @@ enum WatchHandoff {
         case session(accessToken: String, refreshToken: String, backendURL: String, displayUnit: String, dataSource: String)
         /// Phone → watch: the user signed out; drop tokens and cached data.
         case signedOut
-        /// Phone → watch: the display unit changed.
-        case displayUnit(String)
+        /// Phone → watch: the settings the watch must keep current, the server address above all.
+        case settings(displayUnit: String, backendURL: String)
         /// Watch → phone: the watch has no working session.
         case requestSession
 
@@ -27,9 +27,10 @@ enum WatchHandoff {
                 d["dataSource"] = source
             case .signedOut:
                 d["kind"] = "signedOut"
-            case let .displayUnit(unit):
-                d["kind"] = "displayUnit"
+            case let .settings(unit, url):
+                d["kind"] = "settings"
                 d["displayUnit"] = unit
+                d["backendURL"] = url
             case .requestSession:
                 d["kind"] = "requestSession"
             }
@@ -47,9 +48,9 @@ enum WatchHandoff {
                                 displayUnit: unit, dataSource: source)
             case "signedOut":
                 return .signedOut
-            case "displayUnit":
-                guard let unit = d["displayUnit"] as? String else { return nil }
-                return .displayUnit(unit)
+            case "settings":
+                guard let unit = d["displayUnit"] as? String, let url = d["backendURL"] as? String else { return nil }
+                return .settings(displayUnit: unit, backendURL: url)
             case "requestSession":
                 return .requestSession
             default:
