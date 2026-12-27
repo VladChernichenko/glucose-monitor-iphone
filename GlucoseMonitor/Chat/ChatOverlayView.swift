@@ -64,7 +64,7 @@ struct ChatOverlayView: View {
         .onChange(of: appState.notes.map(\.id)) { _ in Task { await model.refreshLoggedUndoState() } }
         .onChange(of: appState.preferredGlucoseUnit) { _ in syncPrompt() }
         .fullScreenCover(isPresented: $showFoodCamera) {
-            CameraPickerView(isPresented: $showFoodCamera, sourceType: .camera, onCapture: captured)
+            CameraPickerView(isPresented: $showFoodCamera, sourceType: .camera, hint: angleHint, onCapture: captured)
             .ignoresSafeArea()
         }
         .fullScreenCover(isPresented: $showFoodLibrary) {
@@ -335,6 +335,10 @@ struct ChatOverlayView: View {
             .keyboardHideAccessory()
     }
 
+    private var angleHint: String {
+        capturingSecond ? "Now shoot from the side" : "Shoot from the top"
+    }
+
     private func captured(_ image: UIImage) {
         if capturingSecond { secondPhoto = image } else { photo = image }
     }
@@ -342,6 +346,7 @@ struct ChatOverlayView: View {
     private func pickFoodPhoto(second: Bool) {
         capturingSecond = second
         FoodSourcePicker.present(
+            hint: angleHint,
             onCamera: { FoodCameraAuth.requestAndRun { showFoodCamera = true } },
             onLibrary: { showFoodLibrary = true })
     }
