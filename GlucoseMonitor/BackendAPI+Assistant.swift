@@ -9,6 +9,9 @@ protocol AssistantChatService {
     /// Posts one message and calls `onEvent` for every NDJSON event, in order. Returns when the stream ends.
     func sendMessage(text: String?, photoJPEG: Data?, clientTime: String, timezone: String,
                      onEvent: @MainActor @escaping (BackendAPI.AssistantEvent) -> Void) async throws
+    /// The same, with the meal photographed from a second angle.
+    func sendMessage(text: String?, photoJPEG: Data?, secondPhotoJPEG: Data?, clientTime: String, timezone: String,
+                     onEvent: @MainActor @escaping (BackendAPI.AssistantEvent) -> Void) async throws
     /// Rows strictly older than `before` (nil = newest), newest first.
     func fetchHistory(before: Date?, limit: Int) async throws -> [BackendAPI.ChatMessageDTO]
     /// The newest page saved on device by the last newest-page fetch, newest first; nil when none.
@@ -31,6 +34,12 @@ protocol AssistantChatService {
 }
 
 extension AssistantChatService {
+    func sendMessage(text: String?, photoJPEG: Data?, secondPhotoJPEG: Data?, clientTime: String, timezone: String,
+                     onEvent: @MainActor @escaping (BackendAPI.AssistantEvent) -> Void) async throws {
+        try await sendMessage(text: text, photoJPEG: photoJPEG, clientTime: clientTime, timezone: timezone,
+                              onEvent: onEvent)
+    }
+
     func setDosePurpose(messageId: String, purpose: String) async throws {
         throw URLError(.unsupportedURL)
     }
@@ -65,6 +74,12 @@ struct BackendAssistantService: AssistantChatService {
                      onEvent: @MainActor @escaping (BackendAPI.AssistantEvent) -> Void) async throws {
         try await BackendAPI.streamAssistantMessage(text: text, photoJPEG: photoJPEG, clientTime: clientTime,
                                                     timezone: timezone, onEvent: onEvent)
+    }
+
+    func sendMessage(text: String?, photoJPEG: Data?, secondPhotoJPEG: Data?, clientTime: String, timezone: String,
+                     onEvent: @MainActor @escaping (BackendAPI.AssistantEvent) -> Void) async throws {
+        try await BackendAPI.streamAssistantMessage(text: text, photoJPEG: photoJPEG, secondPhotoJPEG: secondPhotoJPEG,
+                                                    clientTime: clientTime, timezone: timezone, onEvent: onEvent)
     }
 
     func fetchHistory(before: Date?, limit: Int) async throws -> [BackendAPI.ChatMessageDTO] {
@@ -435,7 +450,8 @@ extension BackendAPI {
         return f.string(from: date)
     }
 
-    static func assistantMultipartBody(text: String?, photoJPEG: Data?, clientTime: String,
+    static func assistantMultipartBody(text: String?, photoJPEG: Data?, secondPhotoJPEG: Data? = nil,
+                                       clientTime: String,
                                        timezone: String, boundary: String) -> Data {
         var body = Data()
         func field(_ name: String, _ value: String) {
@@ -448,6 +464,11 @@ extension BackendAPI {
             body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"photo\"; filename=\"photo.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n".utf8))
             body.append(photoJPEG)
             body.append(Data("\r\n".utf8))
+            if let secondPhotoJPEG {
+                body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"photo2\"; filename=\"photo2.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n".utf8))
+                body.append(secondPhotoJPEG)
+                body.append(Data("\r\n".utf8))
+            }
         }
         body.append(Data("--\(boundary)--\r\n".utf8))
         return body
@@ -468,14 +489,16 @@ extension BackendAPI {
 
     // MARK: Calls
 
-    static func streamAssistantMessage(text: String?, photoJPEG: Data?, clientTime: String, timezone: String,
+    static func streamAssistantMessage(text: String?, photoJPEG: Data?, secondPhotoJPEG: Data? = nil,
+                                       clientTime: String, timezone: String,
                                        onEvent: @MainActor @escaping (AssistantEvent) -> Void) async throws {
         try await runAssistantStream(openLines: {
             var req = try authorizedRequest(path: "/api/assistant/messages", method: "POST")
             let boundary = "Boundary-\(UUID().uuidString)"
             req.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
             req.setValue("application/x-ndjson", forHTTPHeaderField: "Accept")
-            req.httpBody = assistantMultipartBody(text: text, photoJPEG: photoJPEG, clientTime: clientTime,
+            req.httpBody = assistantMultipartBody(text: text, photoJPEG: photoJPEG,
+                                                  secondPhotoJPEG: secondPhotoJPEG, clientTime: clientTime,
                                                   timezone: timezone, boundary: boundary)
             req.timeoutInterval = 300
 

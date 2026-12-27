@@ -11,6 +11,9 @@ struct ChatOverlayView: View {
 
     @State private var draft = ""
     @State private var photo: UIImage?
+    /// The same meal from another angle; optional, and only used to judge the portion.
+    @State private var secondPhoto: UIImage?
+    @State private var capturingSecond = false
     @State private var showFoodCamera = false
     @State private var showFoodLibrary = false
     @State private var pagingEnabled = false
@@ -61,15 +64,11 @@ struct ChatOverlayView: View {
         .onChange(of: appState.notes.map(\.id)) { _ in Task { await model.refreshLoggedUndoState() } }
         .onChange(of: appState.preferredGlucoseUnit) { _ in syncPrompt() }
         .fullScreenCover(isPresented: $showFoodCamera) {
-            CameraPickerView(isPresented: $showFoodCamera, sourceType: .camera) { image in
-                photo = image
-            }
+            CameraPickerView(isPresented: $showFoodCamera, sourceType: .camera, onCapture: captured)
             .ignoresSafeArea()
         }
         .fullScreenCover(isPresented: $showFoodLibrary) {
-            CameraPickerView(isPresented: $showFoodLibrary, sourceType: .photoLibrary) { image in
-                photo = image
-            }
+            CameraPickerView(isPresented: $showFoodLibrary, sourceType: .photoLibrary, onCapture: captured)
             .ignoresSafeArea()
         }
     }
@@ -204,7 +203,7 @@ struct ChatOverlayView: View {
                                        followUp: model.heldFollowUpIds.contains(item.id) ? nil : DoseFollowUpActions(
                                            isBusy: model.busyPurposeIds.contains(item.id),
                                            onPurpose: { p in Task { await model.setDosePurpose(itemId: item.id, purpose: p) } },
-                                           onTakePhoto: pickFoodPhoto,
+                                           onTakePhoto: { pickFoodPhoto(second: false) },
                                            onWrite: { inputFocused = true }),
                                        removal: removalActions,
                                        sickMode: sickActions,
@@ -288,22 +287,44 @@ struct ChatOverlayView: View {
     @ViewBuilder
     private var photoPreview: some View {
         if let photo {
-            ZStack(alignment: .topTrailing) {
-                Image(uiImage: photo)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: 56, height: 56)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                Button {
-                    self.photo = nil
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .symbolRenderingMode(.palette)
-                        .foregroundStyle(.white, .black.opacity(0.6))
+            HStack(spacing: 12) {
+                thumbnail(photo, removeLabel: "Remove photo") {
+                    self.photo = secondPhoto
+                    secondPhoto = nil
                 }
-                .offset(x: 6, y: -6)
-                .accessibilityLabel("Remove photo")
+                if let secondPhoto {
+                    thumbnail(secondPhoto, removeLabel: "Remove second photo") { self.secondPhoto = nil }
+                } else {
+                    Button { pickFoodPhoto(second: true) } label: {
+                        VStack(spacing: 2) {
+                            Image(systemName: "plus")
+                            Text("Side view").font(.caption2)
+                        }
+                        .frame(width: 56, height: 56)
+                        .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(model.isSending)
+                    .accessibilityLabel("Add a side view of the same meal")
+                }
             }
+        }
+    }
+
+    private func thumbnail(_ image: UIImage, removeLabel: String, remove: @escaping () -> Void) -> some View {
+        ZStack(alignment: .topTrailing) {
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFill()
+                .frame(width: 56, height: 56)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+            Button(action: remove) {
+                Image(systemName: "xmark.circle.fill")
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(.white, .black.opacity(0.6))
+            }
+            .offset(x: 6, y: -6)
+            .accessibilityLabel(removeLabel)
         }
     }
 
@@ -314,7 +335,12 @@ struct ChatOverlayView: View {
             .keyboardHideAccessory()
     }
 
-    private func pickFoodPhoto() {
+    private func captured(_ image: UIImage) {
+        if capturingSecond { secondPhoto = image } else { photo = image }
+    }
+
+    private func pickFoodPhoto(second: Bool) {
+        capturingSecond = second
         FoodSourcePicker.present(
             onCamera: { FoodCameraAuth.requestAndRun { showFoodCamera = true } },
             onLibrary: { showFoodLibrary = true })
@@ -329,7 +355,7 @@ struct ChatOverlayView: View {
                 .padding(.leading, 8)
                 .padding(.top, 6)
             HStack(alignment: .bottom, spacing: 8) {
-                Button(action: pickFoodPhoto) {
+                Button(action: { pickFoodPhoto(second: false) }) {
                     Image(systemName: "camera")
                         .font(.system(size: 18, weight: .medium))
                         .foregroundStyle(Color.primary)
@@ -374,7 +400,7 @@ struct ChatOverlayView: View {
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
                         .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18))
-                    Button(action: pickFoodPhoto) {
+                    Button(action: { pickFoodPhoto(second: false) }) {
                         Image(systemName: "camera")
                             .font(.title3)
                             .padding(.bottom, 6)
@@ -399,9 +425,11 @@ struct ChatOverlayView: View {
         guard canSend else { return }
         let text = draft
         let image = photo
+        let side = secondPhoto
         draft = ""
         photo = nil
+        secondPhoto = nil
         inputFocused = false
-        Task { await model.send(text: text, photo: image) }
+        Task { await model.send(text: text, photo: image, secondPhoto: side) }
     }
 }

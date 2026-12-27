@@ -262,12 +262,13 @@ final class ChatViewModel: ObservableObject {
 
     // MARK: Sending
 
-    func send(text: String, photo: UIImage?) async {
-        await send(text: text, photoJPEG: photo.flatMap(BackendAPI.assistantPhotoJPEG))
+    func send(text: String, photo: UIImage?, secondPhoto: UIImage? = nil) async {
+        await send(text: text, photoJPEG: photo.flatMap(BackendAPI.assistantPhotoJPEG),
+                   secondPhotoJPEG: secondPhoto.flatMap(BackendAPI.assistantPhotoJPEG))
     }
 
     @discardableResult
-    func send(text: String, photoJPEG: Data?) async -> Bool {
+    func send(text: String, photoJPEG: Data?, secondPhotoJPEG: Data? = nil) async -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !isSending, !trimmed.isEmpty || photoJPEG != nil else { return false }
         sendFailed = false
@@ -286,6 +287,7 @@ final class ChatViewModel: ObservableObject {
 
         do {
             try await service.sendMessage(text: trimmed.isEmpty ? nil : trimmed, photoJPEG: photoJPEG,
+                                          secondPhotoJPEG: secondPhotoJPEG,
                                           clientTime: BackendAPI.assistantClientTime(sentAt, timeZone: timeZone),
                                           timezone: timeZone.identifier) { [weak self] event in
                 self?.apply(event, to: replyId)
