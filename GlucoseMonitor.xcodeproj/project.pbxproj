@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		FA5700000000000000000001 /* TrendArrow.swift in Sources */ = {isa = PBXBuildFile; fileRef = B60000000000000000000002 /* TrendArrow.swift */; };
 		700000000000000000000001 /* GlucoseMonitorApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000001 /* GlucoseMonitorApp.swift */; };
 		700000000000000000000002 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000002 /* ContentView.swift */; };
 		700000000000000000000003 /* GlucoseMonitorAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000003 /* GlucoseMonitorAPI.swift */; };
@@ -929,6 +930,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				FA5700000000000000000001 /* TrendArrow.swift in Sources */,
 				700000000000000000000016 /* GlucoseMonitorAPI.swift in Sources */,
 				700000000000000000000017 /* ClientVersion.swift in Sources */,
 				700000000000000000000012 /* LockScreenWidgetSnapshot.swift in Sources */,
