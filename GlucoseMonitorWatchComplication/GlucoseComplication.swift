@@ -125,6 +125,7 @@ struct GlanceComplicationView: View {
         guard let p else { return "Open Glucose on your watch" }
         if let strip = p.strip { return strip.title }
         if let stale = p.stale { return stale.title }
+        guard AppFlavor.advice else { return "Glucose" }
         let amounts = "COB \(p.cobText) \u{00B7} IOB \(p.iobText)"
         return p.predictionText.map { "2h \($0) \u{00B7} \(amounts)" } ?? amounts
     }

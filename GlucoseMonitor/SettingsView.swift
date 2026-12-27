@@ -376,13 +376,15 @@ struct SettingsView: View {
                                 if wasClean { savedSnapshot = currentSnapshot }
                             }
 
-                            SettingsNumericRow(
-                                label: "Body Weight",
-                                subtitle: "kg * used for glucose model calibration",
-                                placeholder: "70",
-                                value: bodyWeightBinding,
-                                fractionDigits: 0...1
-                            )
+                            if AppFlavor.advice {
+                                SettingsNumericRow(
+                                    label: "Body Weight",
+                                    subtitle: "kg * used for glucose model calibration",
+                                    placeholder: "70",
+                                    value: bodyWeightBinding,
+                                    fractionDigits: 0...1
+                                )
+                            }
 
                             SettingsTextRow(
                                 label: "Target Glucose",
@@ -419,22 +421,24 @@ struct SettingsView: View {
                         }
                         .listRowBackground(DashboardTheme.card)
 
-                        Section {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Picker("Time of day", selection: $mealWindow) {
-                                    ForEach(MealWindow.allCases) { Text($0.title).tag($0) }
+                        if AppFlavor.advice {
+                            Section {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Picker("Time of day", selection: $mealWindow) {
+                                        ForEach(MealWindow.allCases) { Text($0.title).tag($0) }
+                                    }
+                                    .pickerStyle(.segmented)
+                                    Text("\(mealWindow.title) (\(mealWindow.hours))")
+                                        .font(.footnote)
+                                        .foregroundStyle(.secondary)
                                 }
-                                .pickerStyle(.segmented)
-                                Text("\(mealWindow.title) (\(mealWindow.hours))")
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
+                                windowRows(mealWindow)
+                                    .id(mealWindow)
+                            } header: {
+                                SettingsHeader(title: "Time-Based Insulin & Carbs")
                             }
-                            windowRows(mealWindow)
-                                .id(mealWindow)
-                        } header: {
-                            SettingsHeader(title: "Time-Based Insulin & Carbs")
+                            .listRowBackground(DashboardTheme.card)
                         }
-                        .listRowBackground(DashboardTheme.card)
 
                         Section {
                             Button {

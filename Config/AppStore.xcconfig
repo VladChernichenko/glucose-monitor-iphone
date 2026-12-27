@@ -1,0 +1,2 @@
+// The App Store build: a diabetes diary without forecasts or dose advice. See AppFlavor.
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) APPSTORE

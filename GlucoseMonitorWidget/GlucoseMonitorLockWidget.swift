@@ -56,7 +56,9 @@ struct GlucoseLockScreenWidget: Widget {
         }
         .containerBackgroundRemovable(false)
         .contentMarginsDisabled()
-        .description("Glucose, forecast, and chart. Refreshes when the app syncs in foreground or background.")
+        .description(AppFlavor.advice
+            ? "Glucose, forecast, and chart. Refreshes when the app syncs in foreground or background."
+            : "Glucose and chart. Refreshes when the app syncs in foreground or background.")
         .supportedFamilies([
             .accessoryRectangular,
             .accessoryCircular,
@@ -80,7 +82,9 @@ struct GlucoseHighContrastWidget: Widget {
             HighContrastGlucoseView(entry: entry)
         }
         .configurationDisplayName("Glucose - High Contrast")
-        .description("Big, high-contrast glucose, trend, 2h forecast, IOB and COB for the Lock Screen.")
+        .description(AppFlavor.advice
+            ? "Big, high-contrast glucose, trend, 2h forecast, IOB and COB for the Lock Screen."
+            : "Big, high-contrast glucose and trend for the Lock Screen.")
         .supportedFamilies([.accessoryRectangular, .accessoryCircular, .accessoryInline])
     }
 }
@@ -126,8 +130,10 @@ struct HighContrastGlucoseView: View {
                 }
                 Spacer(minLength: 0)
                 VStack(alignment: .trailing, spacing: 0) {
-                    Text("IOB \(iobText)")
-                    Text("COB \(cobText)")
+                    if AppFlavor.advice {
+                        Text("IOB \(iobText)")
+                        Text("COB \(cobText)")
+                    }
                     Text(ageText)
                 }
                 .font(.system(size: 11, weight: .bold, design: .rounded))
@@ -163,7 +169,7 @@ struct HighContrastGlucoseView: View {
         if stale {
             Text("Glucose -- · \(ageText)")
         } else {
-            Text("\(currentText) \(trendText)\(forecastText.map { " \($0)" } ?? "") · IOB \(iobText) · \(ageText)")
+            Text("\(currentText) \(trendText)\(forecastText.map { " \($0)" } ?? "")\(AppFlavor.advice ? " · IOB \(iobText)" : "") · \(ageText)")
         }
     }
 

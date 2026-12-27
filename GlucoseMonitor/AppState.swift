@@ -626,6 +626,11 @@ final class AppState: ObservableObject {
 
     private func refreshCalculations() async {
         let generation = authGeneration
+        // The diary build asks for no forecast, COB or IOB at all.
+        guard AppFlavor.advice else {
+            persistWidgetSnapshot()
+            return
+        }
         // CGM at any age (the UI shows "Updated X ago"), or the glucometer value while the sensor is silent.
         guard let mmol = currentGlucoseSource?.mmol else {
             guard generation == authGeneration else { return }

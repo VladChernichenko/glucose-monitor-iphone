@@ -32,3 +32,17 @@ enum GlucoseUnit {
         isMgdl(displayUnit) ? mmolToMgdl(mmol) : mmol
     }
 }
+
+/// Which build this is. The App Store build (`APPSTORE`, see `Config/AppStore.xcconfig`) is a diabetes
+/// diary: no forecast, dose advice, IOB / COB or coefficient fitting anywhere. Lives in this file
+/// because every target (app, widgets, watch, complication) already compiles it.
+enum AppFlavor {
+#if APPSTORE
+    static let advice = false
+#else
+    static let advice = true
+#endif
+    /// Tells the backend which build is asking, so its chat keeps to the diary too.
+    static let header = "X-App-Flavor"
+    static let diaryValue = "appstore"
+}

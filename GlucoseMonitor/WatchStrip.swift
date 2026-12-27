@@ -16,7 +16,7 @@ extension AppState {
     /// logged, or rising out of a low with no carbs logged). The backend already leaves the high banner and any
     /// correction off the watch strip; the dashboard hides the forecast line and numbers.
     var forecastHiddenAsUnreliable: Bool {
-        calculations?.forecastReliability?.shown == false || calculations?.forecastHorizonMinutes == 0
+        !AppFlavor.advice || calculations?.forecastReliability?.shown == false || calculations?.forecastHorizonMinutes == 0
     }
 
     /// The app doesn't know the user well enough yet to forecast them at all, not even a meal being
@@ -39,7 +39,7 @@ extension AppState {
 
     /// One line under the chart saying why the forecast is missing; nil while it shows.
     var forecastHiddenCaption: String? {
-        guard forecastHiddenAsUnreliable, !forecastHiddenForStaleData else { return nil }
+        guard AppFlavor.advice, forecastHiddenAsUnreliable, !forecastHiddenForStaleData else { return nil }
         let reasons = calculations?.forecastReliability?.reasons ?? []
         // Learning outranks the rest: no log brings the forecast back, only time does.
         if reasons.contains(.learning) {

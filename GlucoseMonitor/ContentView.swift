@@ -675,7 +675,7 @@ struct DashboardView: View {
     }
 
     private func loadIsfSuggestion() async {
-        guard appState.isAuthenticated, isLocalMorning else {
+        guard AppFlavor.advice, appState.isAuthenticated, isLocalMorning else {
             isfSuggestion = nil
             return
         }
@@ -811,31 +811,33 @@ struct DashboardView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
 
-                        VStack(alignment: .leading, spacing: 10) {
-                            compactStackedMetric(icon: "fork.knife", title: "COB", value: cobStr, tint: Self.dashboardCobTint,
-                                                 share: DashboardTheme.remaining(calc?.activeCarbsOnBoard, of: recentTotals(at: date).carbs))
-                            compactStackedMetric(icon: "syringe.fill", title: "IOB", value: iobStr, tint: Self.dashboardIobTint,
-                                                 share: DashboardTheme.remaining(appState.displayedIOB, of: recentTotals(at: date).insulin))
-                            if appState.calculationsStale {
-                                HStack(spacing: 3) {
-                                    Image(systemName: "exclamationmark.triangle.fill")
-                                        .font(.caption2)
-                                    Text("Stale")
-                                        .font(.caption2.weight(.semibold))
+                        if AppFlavor.advice {
+                            VStack(alignment: .leading, spacing: 10) {
+                                compactStackedMetric(icon: "fork.knife", title: "COB", value: cobStr, tint: Self.dashboardCobTint,
+                                                     share: DashboardTheme.remaining(calc?.activeCarbsOnBoard, of: recentTotals(at: date).carbs))
+                                compactStackedMetric(icon: "syringe.fill", title: "IOB", value: iobStr, tint: Self.dashboardIobTint,
+                                                     share: DashboardTheme.remaining(appState.displayedIOB, of: recentTotals(at: date).insulin))
+                                if appState.calculationsStale {
+                                    HStack(spacing: 3) {
+                                        Image(systemName: "exclamationmark.triangle.fill")
+                                            .font(.caption2)
+                                        Text("Stale")
+                                            .font(.caption2.weight(.semibold))
+                                    }
+                                    .foregroundStyle(.orange)
                                 }
-                                .foregroundStyle(.orange)
                             }
+                            .frame(width: 118, alignment: .leading)
+                            .padding(12)
+                            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.primary.opacity(0.05)))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .strokeBorder(appState.calculationsStale ? Color.orange.opacity(0.4) : DashboardTheme.border, lineWidth: 1)
+                            )
                         }
-                        .frame(width: 118, alignment: .leading)
-                        .padding(12)
-                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.primary.opacity(0.05)))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .strokeBorder(appState.calculationsStale ? Color.orange.opacity(0.4) : DashboardTheme.border, lineWidth: 1)
-                        )
                     }
 
-                    if pre.visible {
+                    if AppFlavor.advice, pre.visible {
                         HStack(spacing: 6) {
                             Image(systemName: "timer")
                                 .font(.caption.weight(.semibold))
@@ -875,14 +877,16 @@ struct DashboardView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
 
-                        VStack(alignment: .leading, spacing: 8) {
-                            compactStackedMetric(icon: "fork.knife", title: "COB", value: cobStr, tint: Self.dashboardCobTint, share: nil)
-                            compactStackedMetric(icon: "syringe.fill", title: "IOB", value: iobStr, tint: Self.dashboardIobTint, share: nil)
+                        if AppFlavor.advice {
+                            VStack(alignment: .leading, spacing: 8) {
+                                compactStackedMetric(icon: "fork.knife", title: "COB", value: cobStr, tint: Self.dashboardCobTint, share: nil)
+                                compactStackedMetric(icon: "syringe.fill", title: "IOB", value: iobStr, tint: Self.dashboardIobTint, share: nil)
+                            }
+                            .padding(.vertical, 10)
+                            .padding(.horizontal, 12)
+                            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.primary.opacity(0.04)))
+                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.primary.opacity(0.06), lineWidth: 1))
                         }
-                        .padding(.vertical, 10)
-                        .padding(.horizontal, 12)
-                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.primary.opacity(0.04)))
-                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.primary.opacity(0.06), lineWidth: 1))
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -1238,7 +1242,7 @@ struct DashboardView: View {
                     }
                 }
                 // SickModeSection renders nothing when sick mode is off and data is from cache.
-                if appState.sickMode?.active == true || !appState.calculationsFromCache {
+                if AppFlavor.advice, appState.sickMode?.active == true || !appState.calculationsFromCache {
                     Divider()
                     SickModeSection(appState: appState)
                 }
