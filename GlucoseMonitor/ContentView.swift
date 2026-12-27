@@ -558,6 +558,7 @@ struct DashboardView: View {
                 }
             }
             .reservesTabBarSpace()
+            .background(DashboardTheme.background.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
             .sheet(isPresented: $showAddNote) {
                 NoteEditorSheet { input, photo in
@@ -829,6 +830,13 @@ struct DashboardView: View {
                                 if let status = r.status, !appState.libreDataStale {
                                     statusBadge(status)
                                 }
+                                if !appState.libreDataStale, let arrow = r.trendArrow,
+                                   let word = DashboardTheme.trendWord(arrow) {
+                                    Text("\(arrow) \(word)")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
                             }
 
                             if let ts = r.timestamp {
@@ -839,19 +847,11 @@ struct DashboardView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
 
-                        VStack(alignment: .leading, spacing: 8) {
-                            compactStackedMetric(
-                                icon: "fork.knife",
-                                title: "COB",
-                                value: cobStr,
-                                tint: Self.dashboardCobTint
-                            )
-                            compactStackedMetric(
-                                icon: "syringe.fill",
-                                title: "IOB",
-                                value: iobStr,
-                                tint: Self.dashboardIobTint
-                            )
+                        VStack(alignment: .leading, spacing: 10) {
+                            compactStackedMetric(icon: "fork.knife", title: "COB", value: cobStr, tint: Self.dashboardCobTint,
+                                                 share: DashboardTheme.remaining(calc?.activeCarbsOnBoard, of: recentTotals(at: date).carbs))
+                            compactStackedMetric(icon: "syringe.fill", title: "IOB", value: iobStr, tint: Self.dashboardIobTint,
+                                                 share: DashboardTheme.remaining(appState.displayedIOB, of: recentTotals(at: date).insulin))
                             if appState.calculationsStale {
                                 HStack(spacing: 3) {
                                     Image(systemName: "exclamationmark.triangle.fill")
@@ -862,15 +862,12 @@ struct DashboardView: View {
                                 .foregroundStyle(.orange)
                             }
                         }
-                        .padding(.vertical, 10)
-                        .padding(.horizontal, 12)
-                        .background(
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(Color.primary.opacity(0.04))
-                        )
+                        .frame(width: 118, alignment: .leading)
+                        .padding(12)
+                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.primary.opacity(0.05)))
                         .overlay(
                             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .strokeBorder(appState.calculationsStale ? Color.orange.opacity(0.4) : Color.primary.opacity(0.06), lineWidth: 1)
+                                .strokeBorder(appState.calculationsStale ? Color.orange.opacity(0.4) : DashboardTheme.border, lineWidth: 1)
                         )
                     }
 
@@ -915,8 +912,8 @@ struct DashboardView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
 
                         VStack(alignment: .leading, spacing: 8) {
-                            compactStackedMetric(icon: "fork.knife",  title: "COB", value: cobStr, tint: Self.dashboardCobTint)
-                            compactStackedMetric(icon: "syringe.fill", title: "IOB", value: iobStr, tint: Self.dashboardIobTint)
+                            compactStackedMetric(icon: "fork.knife", title: "COB", value: cobStr, tint: Self.dashboardCobTint, share: nil)
+                            compactStackedMetric(icon: "syringe.fill", title: "IOB", value: iobStr, tint: Self.dashboardIobTint, share: nil)
                         }
                         .padding(.vertical, 10)
                         .padding(.horizontal, 12)
@@ -943,13 +940,7 @@ struct DashboardView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
-        .background(Color(.systemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
-        )
-        .shadow(color: .black.opacity(0.07), radius: 10, y: 3)
+        .dashboardCard(radius: 20)
     }
 
     @ViewBuilder
@@ -1006,7 +997,7 @@ struct DashboardView: View {
                     Text(currentText)
                         .font(.system(size: 40, weight: .bold, design: .rounded))
                         .monospacedDigit()
-                        .foregroundStyle(Self.dashboardGlucoseOrange)
+                        .foregroundStyle(valueColor(current, unit: unit, stale: hideValues))
                     Text(unitStr)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.secondary)
@@ -1015,7 +1006,24 @@ struct DashboardView: View {
         }
     }
 
-    private func compactStackedMetric(icon: String, title: String, value: String, tint: Color) -> some View {
+    /// Green inside 4-10 mmol/L, orange above, red below.
+    private func valueColor(_ value: Double, unit: String, stale: Bool) -> Color {
+        if stale { return .secondary }
+        let mmol = convertGlucose(value, from: unit, to: "mmol/L")
+        return mmol < 4 ? .red : mmol > 10 ? Self.dashboardGlucoseOrange : DashboardTheme.good
+    }
+
+    /// Carbs eaten and fast insulin injected in the last 5 hours: what the COB / IOB bars are a share of.
+    private func recentTotals(at date: Date) -> (carbs: Double, insulin: Double) {
+        let recent = appState.notes.filter {
+            guard let t = $0.timestamp else { return false }
+            return t <= date && date.timeIntervalSince(t) <= 5 * 3600 && !$0.isLongActing
+        }
+        return (recent.reduce(0) { $0 + $1.carbs }, recent.reduce(0) { $0 + $1.insulin })
+    }
+
+    private func compactStackedMetric(icon: String, title: String, value: String, tint: Color, share: Double?) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
         HStack(spacing: 8) {
             Image(systemName: icon)
                 .font(.caption.weight(.semibold))
@@ -1029,6 +1037,11 @@ struct DashboardView: View {
                     .font(.subheadline.weight(.semibold).monospacedDigit())
                     .foregroundStyle(.primary)
             }
+        }
+        if let share {
+            ProgressView(value: share)
+                .tint(tint)
+        }
         }
     }
 
@@ -1123,19 +1136,10 @@ struct DashboardView: View {
         // No forecast to draw: the history takes the full width.
         let window = hidden ? base.historyOnly : base
         return VStack(alignment: .leading, spacing: 8) {
-            // The history alone needs no title.
-            if !hidden {
-                Text(is8h ? "Forecast (4h / 8h)" : "Forecast (4h)")
-                    .font(.headline)
-            }
+            Text(hidden ? "Glucose Trend" : is8h ? "Forecast (4h / 8h)" : "Forecast (4h)")
+                .font(.headline)
             if let rise = appState.calculations?.lateProteinRise, !hidden {
                 lateProteinRiseBanner(rise)
-            }
-            if let caption = appState.forecastHiddenCaption {
-                Text(caption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
             }
             GlucoseHistoryChart(
                 history: appState.glucoseHistory,
@@ -1148,11 +1152,19 @@ struct DashboardView: View {
                 events: appState.chartGlycemicEvents,
                 onSelectEvent: { selectedGlycemicEvent = $0 }
             )
+            if let caption = appState.forecastHiddenCaption {
+                Label(caption, systemImage: "info.circle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(10)
+                    .background(Color.blue.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.blue.opacity(0.3), lineWidth: 1))
+            }
         }
         .padding()
-        .background(Color(.systemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .shadow(color: .black.opacity(0.07), radius: 8, y: 2)
+        .dashboardCard()
     }
 
     // MARK: - Recent notes (12h)
@@ -1193,24 +1205,18 @@ struct DashboardView: View {
                     .foregroundColor(.secondary)
             } else {
                 // A plain stack sizes to its rows; a List needs a guessed fixed height and leaves a gap.
-                VStack(spacing: 0) {
+                VStack(spacing: 8) {
                     ForEach(slice) { note in
                         RecentNoteRow(note: note)
-                            .padding(.vertical, 4)
+                            .padding(.horizontal, 12)
                             .frame(minHeight: 72)
+                            .dashboardCard(radius: 14)
                             .contentShape(Rectangle())
                             .onTapGesture { noteToEdit = note }
-                        if note.id != slice.last?.id {
-                            Divider()
-                        }
                     }
                 }
             }
         }
-        .padding()
-        .background(Color(.systemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .shadow(color: .black.opacity(0.07), radius: 8, y: 2)
     }
 
     private var recentNotesLast12Hours: [BackendAPI.GlucoseNote] {
@@ -1276,9 +1282,7 @@ struct DashboardView: View {
             }
         }
         .padding()
-        .background(Color(.systemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .shadow(color: .black.opacity(0.07), radius: 8, y: 2)
+        .dashboardCard()
     }
 
     private func quickActionRow(title: String, systemImage: String) -> some View {
@@ -1369,10 +1373,14 @@ private struct RecentNoteRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            Circle()
-                .fill(Color.green.opacity(0.6))
-                .frame(width: 8, height: 8)
-                .padding(.top, 6)
+            if let photoUrl = note.photoUrl, !photoUrl.isEmpty {
+                NotePhotoThumbnail(urlString: photoUrl)
+            } else {
+                Image(systemName: note.carbs > 0 ? "fork.knife" : "syringe.fill")
+                    .foregroundStyle(.secondary)
+                    .frame(width: 52, height: 52)
+                    .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+            }
             VStack(alignment: .leading, spacing: 4) {
                 Text(note.displayTitle)
                     .font(.subheadline.weight(.medium))
@@ -1406,9 +1414,6 @@ private struct RecentNoteRow: View {
                 }
             }
             Spacer(minLength: 0)
-            if let photoUrl = note.photoUrl, !photoUrl.isEmpty {
-                NotePhotoThumbnail(urlString: photoUrl)
-            }
             Button {
                 confirmDelete = true
             } label: {

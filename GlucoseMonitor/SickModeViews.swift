@@ -234,34 +234,38 @@ struct SickSeverityPicker: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("How sick are you?") {
-                    ForEach(SickModeText.pickerLevels, id: \.self) { level in
-                        Button {
-                            severity = level
-                        } label: {
-                            HStack(alignment: .top) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(SickModeText.name(level).capitalized).font(.subheadline.bold())
-                                    Text(SickModeText.symptoms(level)).font(.caption).foregroundStyle(.secondary)
+                Group {
+                    Section("How sick are you?") {
+                        ForEach(SickModeText.pickerLevels, id: \.self) { level in
+                            Button {
+                                severity = level
+                            } label: {
+                                HStack(alignment: .top) {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(SickModeText.name(level).capitalized).font(.subheadline.bold())
+                                        Text(SickModeText.symptoms(level)).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    if level == severity { Image(systemName: "checkmark").foregroundStyle(.tint) }
                                 }
-                                Spacer()
-                                if level == severity { Image(systemName: "checkmark").foregroundStyle(.tint) }
                             }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
+                    }
+                    if mode == .start {
+                        Section("Since when?") {
+                            Picker("Since when?", selection: $since) {
+                                ForEach([SickSince.now, .thisMorning, .yesterday], id: \.self) {
+                                    Text(SickModeText.sinceTitle($0)).tag($0)
+                                }
+                            }
+                            .pickerStyle(.segmented)
+                        }
                     }
                 }
-                if mode == .start {
-                    Section("Since when?") {
-                        Picker("Since when?", selection: $since) {
-                            ForEach([SickSince.now, .thisMorning, .yesterday], id: \.self) {
-                                Text(SickModeText.sinceTitle($0)).tag($0)
-                            }
-                        }
-                        .pickerStyle(.segmented)
-                    }
-                }
+                .listRowBackground(DashboardTheme.card)
             }
+            .dashboardList()
             .navigationTitle(mode == .start ? "Sick mode" : "Change level")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

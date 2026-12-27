@@ -6,10 +6,14 @@ struct GlucoseMonitorApp: App {
     @UIApplicationDelegateAdaptor(GlucoseMonitorAppDelegate.self) private var appDelegate
     @StateObject private var appState = AppState()
 
+    @AppStorage(AppTheme.key) private var appTheme = AppTheme.system.rawValue
+
     var body: some Scene {
         WindowGroup {
             ContentView()
                 .environmentObject(appState)
+                .onAppear { (AppTheme(rawValue: appTheme) ?? .system).apply() }
+                .onChange(of: appTheme) { (AppTheme(rawValue: $0) ?? .system).apply() }
         }
     }
 }

@@ -31,7 +31,7 @@ struct ChatOverlayView: View {
                     .safeAreaInset(edge: .bottom, spacing: 0) { inputArea }
             }
             .reservesTabBarSpace()
-            .background(Color(.systemBackground))
+            .background(DashboardTheme.background.ignoresSafeArea())
             .navigationBarHidden(true)
         }
         .task {
@@ -147,16 +147,24 @@ struct ChatOverlayView: View {
         let unit = appState.preferredGlucoseUnit
         let reading = appState.currentGlucoseMmolForAPI().map { ChatFormatting.glucose(mmol: $0, unit: unit) } ?? "--"
         let arrow = appState.currentReading?.trendArrow.flatMap { $0.isEmpty || $0 == "?" ? nil : $0 } ?? ""
-        return HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text("\(reading) \(arrow)")
-                .font(.title3.weight(.semibold))
-                .monospacedDigit()
-            Text(ChatFormatting.iobCob(iob: appState.displayedIOB, cob: appState.calculations?.activeCarbsOnBoard))
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            Spacer(minLength: 0)
-            hitRatePill
+        let mmol = appState.currentGlucoseMmolForAPI()
+        let dot: Color = mmol.map { $0 < 4 ? .red : $0 > 10 ? .orange : DashboardTheme.good } ?? .secondary
+        return VStack(spacing: 3) {
+            Text("AI Assistant")
+                .font(.headline)
+            HStack(spacing: 6) {
+                Circle().fill(dot).frame(width: 9, height: 9)
+                Text("\(reading) \(arrow)")
+                    .fontWeight(.semibold)
+                    .foregroundStyle(dot)
+                    .monospacedDigit()
+                Text(ChatFormatting.iobCob(iob: appState.displayedIOB, cob: appState.calculations?.activeCarbsOnBoard))
+                    .foregroundStyle(.secondary)
+            }
+            .font(.subheadline)
         }
+        .frame(maxWidth: .infinity)
+        .overlay(alignment: .trailing) { hitRatePill }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
     }
@@ -387,7 +395,7 @@ struct ChatOverlayView: View {
         .padding(6)
         // Opaque fill so messages scrolling underneath don't show through the field; the glass
         // effect still gives it the Liquid Glass edge and touch response.
-        .background(Color(.secondarySystemBackground),
+        .background(DashboardTheme.bubble,
                     in: RoundedRectangle(cornerRadius: 26, style: .continuous))
         .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
         .padding(.horizontal, 16)
@@ -404,7 +412,7 @@ struct ChatOverlayView: View {
                     draftField
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
-                        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18))
+                        .background(DashboardTheme.bubble, in: RoundedRectangle(cornerRadius: 18))
                     Button(action: { pickFoodPhoto(second: false) }) {
                         Image(systemName: "camera")
                             .font(.title3)
@@ -423,7 +431,7 @@ struct ChatOverlayView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
         }
-        .background(Color(.systemBackground))
+        .background(DashboardTheme.background)
     }
 
     private func send() {

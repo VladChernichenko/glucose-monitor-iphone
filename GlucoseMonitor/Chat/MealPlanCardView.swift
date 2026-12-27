@@ -78,9 +78,9 @@ struct MealPlanCardView: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background((amber ? Color.orange : Color(.secondarySystemBackground)).opacity(amber ? 0.14 : 1),
+        .background((amber ? Color.orange : DashboardTheme.bubble).opacity(amber ? 0.14 : 1),
                     in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(amber ? Color.orange.opacity(0.6) : Color.clear, lineWidth: 1.5))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(amber ? Color.orange.opacity(0.6) : DashboardTheme.border, lineWidth: 1.5))
         .accessibilityElement(children: .contain)
     }
 
@@ -115,7 +115,7 @@ struct MealPlanCardView: View {
             }
             planForecast
         } else if let why = MealPlanRules.noDoseExplanation(card, now: now, unit: unit) {
-            Text(why)
+            Label(why, systemImage: "exclamationmark.triangle.fill")
                 .font(.subheadline)
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -314,24 +314,35 @@ struct MealPlanCardView: View {
         return any ? sum : nil
     }
 
+    /// Four tinted tiles, two by two; each bar is that macro's share of the macro grams.
     private var macroGrid: some View {
-        HStack(alignment: .top, spacing: 0) {
-            macroCell("carbs", plan.carbs)
-            macroCell("fat", plan.fat)
-            macroCell("protein", plan.protein)
-            macroCell("fiber", plan.fiber)
+        let share = DashboardTheme.shares([plan.carbs.mid, plan.fat.mid, plan.protein.mid, plan.fiber.mid])
+        return VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                macroCell("carbs", plan.carbs, share: share[0], tint: .orange)
+                macroCell("fat", plan.fat, share: share[1], tint: .yellow)
+            }
+            HStack(spacing: 8) {
+                macroCell("protein", plan.protein, share: share[2], tint: .blue)
+                macroCell("fiber", plan.fiber, share: share[3], tint: DashboardTheme.good)
+            }
         }
     }
 
-    private func macroCell(_ name: String, _ r: BackendAPI.NutritionRange) -> some View {
-        VStack(spacing: 2) {
-            Text(name).font(.caption2).foregroundStyle(.secondary)
-            Text(MealPlanRules.midText(r)).font(.headline).monospacedDigit()
+    private func macroCell(_ name: String, _ r: BackendAPI.NutritionRange, share: Double, tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(name.capitalized).font(.caption.weight(.semibold)).foregroundStyle(tint)
+                Text(MealPlanRules.midText(r)).font(.headline).monospacedDigit()
+            }
             if let range = MealPlanRules.rangeText(r) {
                 Text(range).font(.caption2).foregroundStyle(.secondary)
             }
+            ProgressView(value: share).tint(tint)
         }
-        .frame(maxWidth: .infinity)
+        .padding(8)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
     }
 
     // MARK: Took / Eaten / Skipped
@@ -534,21 +545,25 @@ struct MealReplanSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                Section(footer: Text("Sends a new \u{201C}prepare me for\u{201D} message; you get a fresh plan.")) {
-                    ForEach($rows) { $row in
-                        HStack {
-                            TextField("food", text: $row.name)
-                            TextField("g", text: $row.grams)
-                                .keyboardType(.decimalPad)
-                                .multilineTextAlignment(.trailing)
-                                .frame(width: 70)
-                            Text("g").foregroundStyle(.secondary)
+                Group {
+                    Section(footer: Text("Sends a new \u{201C}prepare me for\u{201D} message; you get a fresh plan.")) {
+                        ForEach($rows) { $row in
+                            HStack {
+                                TextField("food", text: $row.name)
+                                TextField("g", text: $row.grams)
+                                    .keyboardType(.decimalPad)
+                                    .multilineTextAlignment(.trailing)
+                                    .frame(width: 70)
+                                Text("g").foregroundStyle(.secondary)
+                            }
                         }
+                        .onDelete { rows.remove(atOffsets: $0) }
+                        Button("Add item") { rows.append(Row(name: "", grams: "")) }
                     }
-                    .onDelete { rows.remove(atOffsets: $0) }
-                    Button("Add item") { rows.append(Row(name: "", grams: "")) }
                 }
+                .listRowBackground(DashboardTheme.card)
             }
+            .dashboardList()
             .navigationTitle("Edit meal")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -596,16 +611,20 @@ struct MealMacrosSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    field("Carbs", $carbs)
-                    field("Fat", $fat)
-                    field("Protein", $protein)
-                    field("Fiber", $fiber)
+                Group {
+                    Section {
+                        field("Carbs", $carbs)
+                        field("Fat", $fat)
+                        field("Protein", $protein)
+                        field("Fiber", $fiber)
+                    }
+                    Section {
+                        DatePicker("Ate at", selection: $ateAt, in: timeRange, displayedComponents: [.hourAndMinute])
+                    }
                 }
-                Section {
-                    DatePicker("Ate at", selection: $ateAt, in: timeRange, displayedComponents: [.hourAndMinute])
-                }
+                .listRowBackground(DashboardTheme.card)
             }
+            .dashboardList()
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

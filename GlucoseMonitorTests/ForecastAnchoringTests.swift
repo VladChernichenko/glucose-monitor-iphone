@@ -159,3 +159,79 @@ final class ChartYScaleTests: XCTestCase {
         XCTAssertEqual(GlucoseChartScale.top(for: [6, 17.2]), 19)
     }
 }
+
+final class DashboardStyleLogicTests: XCTestCase {
+    func testBarShowsTheShareStillActive() {
+        XCTAssertEqual(DashboardTheme.remaining(1, of: 4), 0.25)
+        XCTAssertEqual(DashboardTheme.remaining(9, of: 4), 1, "never past full")
+        XCTAssertNil(DashboardTheme.remaining(1, of: 0), "nothing eaten or injected: no bar")
+        XCTAssertNil(DashboardTheme.remaining(nil, of: 4))
+    }
+
+    func testTrendArrowHasAWord() {
+        XCTAssertEqual(DashboardTheme.trendWord("→"), "Stable")
+        XCTAssertEqual(DashboardTheme.trendWord("↗"), "Rising")
+        XCTAssertEqual(DashboardTheme.trendWord("↓"), "Falling fast")
+        XCTAssertNil(DashboardTheme.trendWord("?"))
+    }
+}
+
+final class MacroShareTests: XCTestCase {
+    func testEachBarIsItsShareOfTheMacroGrams() {
+        XCTAssertEqual(DashboardTheme.shares([60, 20, 15, 5]), [0.6, 0.2, 0.15, 0.05])
+        XCTAssertEqual(DashboardTheme.shares([0, 0, 0, 0]), [0, 0, 0, 0])
+    }
+}
+
+final class MealWindowTests: XCTestCase {
+    func testTheWindowFollowsTheHour() {
+        XCTAssertEqual(MealWindow.at(hour: 5), .breakfast)
+        XCTAssertEqual(MealWindow.at(hour: 11), .lunch)
+        XCTAssertEqual(MealWindow.at(hour: 16), .dinner)
+        XCTAssertEqual(MealWindow.at(hour: 22), .night)
+        XCTAssertEqual(MealWindow.at(hour: 4), .night)
+    }
+}
+
+final class AppThemeTests: XCTestCase {
+    func testThemeMapsToTheInterfaceStyle() {
+        XCTAssertEqual(AppTheme.system.interfaceStyle, .unspecified)
+        XCTAssertEqual(AppTheme.light.interfaceStyle, .light)
+        XCTAssertEqual(AppTheme.dark.interfaceStyle, .dark)
+        XCTAssertEqual(AppTheme(rawValue: "nonsense"), nil)
+    }
+}
+
+final class ConnectionStatusTests: XCTestCase {
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    func testDataSourceFollowsTheAgeOfTheLastReading() {
+        XCTAssertEqual(ConnectionStatus.dataSource(stale: nil, lastReading: now.addingTimeInterval(-70), now: now),
+                       ConnectionStatus(text: "Active (1m ago)", level: .good))
+        XCTAssertEqual(ConnectionStatus.dataSource(stale: nil, lastReading: now.addingTimeInterval(-20 * 60), now: now),
+                       ConnectionStatus(text: "No data for 20m", level: .warning))
+        XCTAssertEqual(ConnectionStatus.dataSource(stale: nil, lastReading: nil, now: now).level, .unknown)
+        XCTAssertEqual(ConnectionStatus.dataSource(stale: .credentialsRejected, lastReading: now, now: now),
+                       ConnectionStatus(text: "Sign-in rejected", level: .bad))
+    }
+
+    func testBackendIsConnectedOnlyAfterItAnswered() {
+        XCTAssertEqual(ConnectionStatus.backend(answers: true).level, .good)
+        XCTAssertEqual(ConnectionStatus.backend(answers: false).level, .bad)
+        XCTAssertEqual(ConnectionStatus.backend(answers: nil).level, .unknown)
+    }
+
+    func testInitials() {
+        XCTAssertEqual(ProfileAvatar.initials("alex carter"), "AC")
+        XCTAssertEqual(ProfileAvatar.initials("vlad"), "V")
+        XCTAssertEqual(ProfileAvatar.initials(""), "?")
+    }
+}
+
+final class StyledPickerTests: XCTestCase {
+    func testRowShowsTheChosenOptionOrADash() {
+        let options = [PickerOption(value: "a", label: "Apidra"), PickerOption(value: "f", label: "Fiasp")]
+        XCTAssertEqual(PickerOption.label(for: "f", in: options), "Fiasp")
+        XCTAssertEqual(PickerOption.label(for: "", in: options), "—")
+    }
+}

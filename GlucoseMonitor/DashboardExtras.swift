@@ -63,6 +63,192 @@ enum ForecastAnchoring {
     }
 }
 
+/// Colours and card look of the dashboard: deep navy with a glowing cyan line in dark mode.
+enum DashboardTheme {
+    private static func adaptive(light: UIColor, dark: UIColor) -> Color {
+        Color(UIColor { $0.userInterfaceStyle == .dark ? dark : light })
+    }
+
+    static let background = adaptive(light: .systemGroupedBackground,
+                                     dark: UIColor(red: 0.055, green: 0.078, blue: 0.125, alpha: 1))
+    static let card = adaptive(light: .systemBackground,
+                               dark: UIColor(red: 0.098, green: 0.129, blue: 0.188, alpha: 1))
+    static let border = adaptive(light: UIColor.black.withAlphaComponent(0.06),
+                                 dark: UIColor.white.withAlphaComponent(0.09))
+    /// Chat bubbles and cards; a plain card colour would vanish on the light background.
+    static let bubble = adaptive(light: .systemBackground,
+                                 dark: UIColor(red: 0.098, green: 0.129, blue: 0.188, alpha: 1))
+    static let userBubble = adaptive(light: .systemBlue,
+                                     dark: UIColor(red: 0.21, green: 0.26, blue: 0.35, alpha: 1))
+    static let line = adaptive(light: UIColor(red: 0.0, green: 0.55, blue: 0.75, alpha: 1),
+                               dark: UIColor(red: 0.27, green: 0.85, blue: 0.95, alpha: 1))
+    static let band = Color(red: 0.12, green: 0.75, blue: 0.55)
+    static let good = Color(red: 0.18, green: 0.75, blue: 0.54)
+
+    /// The share of what was eaten or injected that is still active; nil when there is nothing to compare with.
+    static func remaining(_ onBoard: Double?, of total: Double) -> Double? {
+        guard let onBoard, total > 0 else { return nil }
+        return min(1, max(0, onBoard / total))
+    }
+
+    /// Each value's share of the total, for the macro bars.
+    static func shares(_ grams: [Double]) -> [Double] {
+        let total = grams.reduce(0, +)
+        return grams.map { total > 0 ? $0 / total : 0 }
+    }
+
+    static func trendWord(_ arrow: String) -> String? {
+        switch arrow {
+        case "→": return "Stable"
+        case "↗": return "Rising"
+        case "↘": return "Falling"
+        case "↑", "⇈": return "Rising fast"
+        case "↓", "⇊": return "Falling fast"
+        default: return nil
+        }
+    }
+}
+
+extension View {
+    func dashboardCard(radius: CGFloat = 18) -> some View {
+        background(DashboardTheme.card)
+            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .strokeBorder(DashboardTheme.border, lineWidth: 1))
+    }
+}
+
+extension ChartContent {
+    /// A coloured glow; marks stay plain before iOS 16.4, which cannot shadow them.
+    @ChartContentBuilder
+    func glow(_ color: Color, radius: CGFloat) -> some ChartContent {
+        if #available(iOS 16.4, *) {
+            shadow(color: color, radius: radius)
+        } else {
+            self
+        }
+    }
+}
+
+/// The look the user picked in Settings.
+enum AppTheme: String, CaseIterable, Identifiable {
+    case system, light, dark
+    static let key = "appTheme"
+    var id: String { rawValue }
+    var title: String { rawValue.capitalized }
+
+    var interfaceStyle: UIUserInterfaceStyle {
+        switch self {
+        case .system: return .unspecified
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
+
+    /// Set on the windows rather than with `preferredColorScheme`, which does not reliably go back to the
+    /// system look and does not reach sheets already open.
+    func apply() {
+        for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
+            scene.windows.forEach { $0.overrideUserInterfaceStyle = interfaceStyle }
+        }
+    }
+}
+
+extension View {
+    /// The app's look for a form or list: navy background and cyan accents. Rows take the card colour
+    /// with `listRowBackground` on their section or group.
+    func dashboardList() -> some View {
+        scrollContentBackground(.hidden)
+            .background(DashboardTheme.background.ignoresSafeArea())
+            .tint(DashboardTheme.line)
+    }
+}
+
+struct PickerOption<Value: Hashable> {
+    let value: Value
+    let label: String
+    var icon: String? = nil
+
+    static func label(for value: Value, in options: [PickerOption]) -> String {
+        options.first { $0.value == value }?.label ?? "—"
+    }
+}
+
+/// A drop-down in the app's look. The system menu cannot be restyled, so the choices open as a list.
+struct StyledPicker<Value: Hashable, RowLabel: View>: View {
+    let title: String
+    @Binding var selection: Value
+    let options: [PickerOption<Value>]
+    let rowLabel: (String) -> RowLabel
+    @State private var isOpen = false
+
+    var body: some View {
+        Button { isOpen = true } label: {
+            rowLabel(PickerOption.label(for: selection, in: options))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .sheet(isPresented: $isOpen) {
+            NavigationStack {
+                List {
+                    ForEach(options, id: \.value) { option in
+                        Button {
+                            selection = option.value
+                            isOpen = false
+                        } label: {
+                            HStack(spacing: 12) {
+                                if let icon = option.icon {
+                                    Image(systemName: icon).frame(width: 24)
+                                }
+                                Text(option.label).foregroundStyle(Color.primary)
+                                Spacer(minLength: 8)
+                                if option.value == selection {
+                                    Image(systemName: "checkmark").font(.body.weight(.semibold))
+                                }
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .listRowBackground(DashboardTheme.card)
+                        .accessibilityAddTraits(option.value == selection ? .isSelected : [])
+                    }
+                }
+                .dashboardList()
+                .navigationTitle(title)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { isOpen = false } }
+                }
+            }
+            .presentationDetents([.medium, .large])
+        }
+    }
+}
+
+/// The usual row: title on the left, the choice and a chevron on the right.
+struct PickerRowLabel: View {
+    let title: String
+    let value: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(title).foregroundStyle(Color.primary)
+            Spacer(minLength: 8)
+            Text(value)
+                .foregroundStyle(DashboardTheme.line)
+                .multilineTextAlignment(.trailing)
+            Image(systemName: "chevron.up.chevron.down")
+                .font(.footnote)
+                .foregroundStyle(DashboardTheme.line)
+        }
+    }
+}
+
+extension StyledPicker where RowLabel == PickerRowLabel {
+    init(_ title: String, selection: Binding<Value>, options: [PickerOption<Value>]) {
+        self.init(title: title, selection: selection, options: options) { PickerRowLabel(title: title, value: $0) }
+    }
+}
+
 /// Vertical scale of the dashboard chart, LibreLink-like: it starts at 0 and reaches at least 14 mmol/L,
 /// which puts the 4-10 target band in the middle.
 enum GlucoseChartScale {
@@ -294,7 +480,8 @@ struct GlucoseHistoryChart: View {
                     yStart: .value("targetLow", Self.targetLowMmol),
                     yEnd: .value("targetHigh", Self.targetHighMmol)
                 )
-                .foregroundStyle(Color.green.opacity(0.14))
+                .foregroundStyle(LinearGradient(colors: [DashboardTheme.band.opacity(0.24), DashboardTheme.band.opacity(0.13)],
+                                                startPoint: .top, endPoint: .bottom))
             }
 
             ForEach(bridgedHistory) { p in
@@ -303,9 +490,10 @@ struct GlucoseHistoryChart: View {
                     y: .value("mmol/L", p.mmol),
                     series: .value("Series", "history")
                 )
-                .interpolationMethod(.linear)
-                .foregroundStyle(.blue)
+                .interpolationMethod(.monotone)
+                .foregroundStyle(DashboardTheme.line)
                 .lineStyle(StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round))
+                .glow(DashboardTheme.line.opacity(0.85), radius: 7)
             }
 
             ForEach(futurePrediction) { p in
@@ -315,7 +503,7 @@ struct GlucoseHistoryChart: View {
                     series: .value("Series", "prediction")
                 )
                 .interpolationMethod(.monotone)
-                .foregroundStyle(Color.blue)
+                .foregroundStyle(DashboardTheme.line)
                 .lineStyle(StrokeStyle(lineWidth: 2, dash: [5, 4]))
             }
 
@@ -366,10 +554,11 @@ struct GlucoseHistoryChart: View {
             if let p = GlucoseChartPoint.now(Date(), current: currentGlucose, lastReading: displayHistory.last) {
                 PointMark(x: .value("Time", p.time), y: .value("mmol/L", p.mmol))
                     .symbolSize(170)
-                    .foregroundStyle(Color.primary)
+                    .foregroundStyle(Color.white)
+                    .glow(DashboardTheme.line, radius: 9)
                 PointMark(x: .value("Time", p.time), y: .value("mmol/L", p.mmol))
                     .symbolSize(80)
-                    .foregroundStyle(Color.blue)
+                    .foregroundStyle(DashboardTheme.line)
             }
         }
     }

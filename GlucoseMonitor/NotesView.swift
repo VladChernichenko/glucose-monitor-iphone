@@ -75,19 +75,23 @@ struct NotesView: View {
                     emptyPlaceholder
                 } else {
                     List {
-                        ForEach(sortedNotes) { note in
-                            NoteRowView(note: note)
-                                .contentShape(Rectangle())
-                                .onTapGesture { activeSheet = .edit(note) }
-                                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                    Button(role: .destructive) {
-                                        Task { await appState.deleteNote(id: note.id) }
-                                    } label: {
-                                        Label("Delete", systemImage: "trash")
+                        Group {
+                            ForEach(sortedNotes) { note in
+                                NoteRowView(note: note)
+                                    .contentShape(Rectangle())
+                                    .onTapGesture { activeSheet = .edit(note) }
+                                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                        Button(role: .destructive) {
+                                            Task { await appState.deleteNote(id: note.id) }
+                                        } label: {
+                                            Label("Delete", systemImage: "trash")
+                                        }
                                     }
-                                }
+                            }
                         }
+                        .listRowBackground(DashboardTheme.card)
                     }
+                    .dashboardList()
                 }
             }
             .navigationTitle("Notes")
@@ -402,112 +406,114 @@ struct NoteEditorSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                // -- Image (meal photo) -----------------------------------------
-                if let img = image {
-                    Section {
-                        Image(uiImage: img)
-                            .resizable().scaledToFit()
-                            .frame(maxHeight: 220).frame(maxWidth: .infinity)
-                            .cornerRadius(10)
-                            .listRowInsets(EdgeInsets())
+                Group {
+                    // -- Image (meal photo) -----------------------------------------
+                    if let img = image {
+                        Section {
+                            Image(uiImage: img)
+                                .resizable().scaledToFit()
+                                .frame(maxHeight: 220).frame(maxWidth: .infinity)
+                                .cornerRadius(10)
+                                .listRowInsets(EdgeInsets())
+                        }
                     }
-                }
 
-                // -- Detected foods -------------------------------------------
-                // Prefer the per-food mass breakdown so each segment shows its
-                // total weight in grams; fall back to the name-only list.
-                if let breakdown = snapshot?.foodMassBreakdown, !breakdown.isEmpty {
-                    Section("Detected foods") {
-                        ForEach(breakdown) { item in
-                            HStack {
-                                Text((item.label ?? item.offProductName ?? "Food").capitalized)
-                                Spacer()
-                                if let mass = item.massG {
-                                    Text("\(Int(mass.rounded())) g").foregroundColor(.secondary)
+                    // -- Detected foods -------------------------------------------
+                    // Prefer the per-food mass breakdown so each segment shows its
+                    // total weight in grams; fall back to the name-only list.
+                    if let breakdown = snapshot?.foodMassBreakdown, !breakdown.isEmpty {
+                        Section("Detected foods") {
+                            ForEach(breakdown) { item in
+                                HStack {
+                                    Text((item.label ?? item.offProductName ?? "Food").capitalized)
+                                    Spacer()
+                                    if let mass = item.massG {
+                                        Text("\(Int(mass.rounded())) g").foregroundColor(.secondary)
+                                    }
                                 }
                             }
                         }
+                    } else if let foods = snapshot?.normalizedFoods, !foods.isEmpty {
+                        Section("Detected foods") {
+                            ForEach(foods, id: \.self) { Text($0.capitalized) }
+                        }
                     }
-                } else if let foods = snapshot?.normalizedFoods, !foods.isEmpty {
-                    Section("Detected foods") {
-                        ForEach(foods, id: \.self) { Text($0.capitalized) }
-                    }
-                }
 
-                // -- Nutrition summary (read-only) ----------------------------
-                if let snap = snapshot {
-                    Section("Nutrition") {
-                        nutritionRow("Carbs",          value: snap.totalCarbs,   unit: "g")
-                        nutritionRow("Fiber",          value: snap.fiber,        unit: "g")
-                        nutritionRow("Protein",        value: snap.protein,      unit: "g")
-                        nutritionRow("Fat",            value: snap.fat,          unit: "g")
-                        nutritionRow("Glycemic Index", value: snap.estimatedGi,  unit: "")
-                        nutritionRow("Glycemic Load",  value: snap.glycemicLoad, unit: "")
-                        if let speed = snap.absorptionSpeedClass {
-                            HStack { Text("Absorption"); Spacer()
-                                Text(speed.capitalized).foregroundColor(.secondary) }
+                    // -- Nutrition summary (read-only) ----------------------------
+                    if let snap = snapshot {
+                        Section("Nutrition") {
+                            nutritionRow("Carbs",          value: snap.totalCarbs,   unit: "g")
+                            nutritionRow("Fiber",          value: snap.fiber,        unit: "g")
+                            nutritionRow("Protein",        value: snap.protein,      unit: "g")
+                            nutritionRow("Fat",            value: snap.fat,          unit: "g")
+                            nutritionRow("Glycemic Index", value: snap.estimatedGi,  unit: "")
+                            nutritionRow("Glycemic Load",  value: snap.glycemicLoad, unit: "")
+                            if let speed = snap.absorptionSpeedClass {
+                                HStack { Text("Absorption"); Spacer()
+                                    Text(speed.capitalized).foregroundColor(.secondary) }
+                            }
+                            if let strategy = snap.bolusStrategy {
+                                HStack { Text("Bolus type"); Spacer()
+                                    Text(strategy).foregroundColor(.secondary) }
+                            }
                         }
-                        if let strategy = snap.bolusStrategy {
-                            HStack { Text("Bolus type"); Spacer()
-                                Text(strategy).foregroundColor(.secondary) }
+                        if let curve = snap.curveDescription {
+                            Section("Glucose curve") {
+                                Text(curve).font(.subheadline).foregroundStyle(.secondary)
+                                glucoseForecastRow()
+                            }
                         }
                     }
-                    if let curve = snap.curveDescription {
-                        Section("Glucose curve") {
-                            Text(curve).font(.subheadline).foregroundStyle(.secondary)
-                            glucoseForecastRow()
-                        }
-                    }
-                }
 
-                Section("Insulin") {
-                    NoteDoubleStepSliderRow(
-                        title: "Units (u)", unit: "u",
-                        value: $insulin, range: 0...10, step: 0.5
-                    )
-                }
-                Section("Time") {
-                    DatePicker("Date & time", selection: $noteDate, in: ...Date(),
-                               displayedComponents: [.date, .hourAndMinute])
-                }
-                Section("Meal") {
-                    Picker("Type", selection: Binding(
-                        get: { meal },
-                        set: { manualMealSelection = true; meal = $0 }
-                    )) {
-                        ForEach(MealTypeDefaults.options(including: meal), id: \.self) { Text($0) }
+                    Section("Insulin") {
+                        NoteDoubleStepSliderRow(
+                            title: "Units (u)", unit: "u",
+                            value: $insulin, range: 0...10, step: 0.5
+                        )
+                    }
+                    Section("Time") {
+                        DatePicker("Date & time", selection: $noteDate, in: ...Date(),
+                                   displayedComponents: [.date, .hourAndMinute])
+                    }
+                    Section("Meal") {
+                        StyledPicker("Type", selection: Binding(
+                            get: { meal },
+                            set: { manualMealSelection = true; meal = $0 }
+                        ), options: MealTypeDefaults.options(including: meal).map { PickerOption(value: $0, label: $0) })
+                    }
+                    Section("Amounts") {
+                        NoteIntStepSliderRow(
+                            title: "Carbs (g)", unit: "g",
+                            value: $carbs, range: 0...100, step: 5
+                        )
+                        NoteIntStepSliderRow(
+                            title: "Protein (g)", unit: "g",
+                            value: $protein, range: 0...100, step: 5
+                        )
+                        NoteIntStepSliderRow(
+                            title: "Fat (g)", unit: "g",
+                            value: $fat, range: 0...100, step: 5
+                        )
+                        NoteIntStepSliderRow(
+                            title: "Fiber (g)", unit: "g",
+                            value: $fiber, range: 0...50, step: 1
+                        )
+                    }
+                    Section("Glucose") {
+                        NoteGlucoseSliderRow(mmol: $glucoseWheelValue)
+                    }
+                    Section {
+                        Button(action: saveTapped) {
+                            if isSaving { ProgressView().frame(maxWidth: .infinity) }
+                            else { Text(snapshot != nil ? "Add to Note" : "Save Note")
+                                    .frame(maxWidth: .infinity).bold() }
+                        }
+                        .disabled(isSaving)
                     }
                 }
-                Section("Amounts") {
-                    NoteIntStepSliderRow(
-                        title: "Carbs (g)", unit: "g",
-                        value: $carbs, range: 0...100, step: 5
-                    )
-                    NoteIntStepSliderRow(
-                        title: "Protein (g)", unit: "g",
-                        value: $protein, range: 0...100, step: 5
-                    )
-                    NoteIntStepSliderRow(
-                        title: "Fat (g)", unit: "g",
-                        value: $fat, range: 0...100, step: 5
-                    )
-                    NoteIntStepSliderRow(
-                        title: "Fiber (g)", unit: "g",
-                        value: $fiber, range: 0...50, step: 1
-                    )
-                }
-                Section("Glucose") {
-                    NoteGlucoseSliderRow(mmol: $glucoseWheelValue)
-                }
-                Section {
-                    Button(action: saveTapped) {
-                        if isSaving { ProgressView().frame(maxWidth: .infinity) }
-                        else { Text(snapshot != nil ? "Add to Note" : "Save Note")
-                                .frame(maxWidth: .infinity).bold() }
-                    }
-                    .disabled(isSaving)
-                }
+                .listRowBackground(DashboardTheme.card)
             }
+            .dashboardList()
             .navigationTitle(snapshot != nil ? "Nutrition" : "Add Note")
             .navigationBarTitleDisplayMode(.inline)
             .dismissKeyboardOnInteraction()
@@ -762,24 +768,28 @@ struct EditNoteSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                if note.isActivity {
-                    activityForm
-                } else {
-                    mealForm
-                }
-                Section {
-                    Button(role: .destructive) {
-                        confirmDelete = true
-                    } label: {
-                        HStack {
-                            Spacer()
-                            if isDeleting { ProgressView() } else { Text(note.isActivity ? "Delete Activity" : "Delete Note") }
-                            Spacer()
-                        }
+                Group {
+                    if note.isActivity {
+                        activityForm
+                    } else {
+                        mealForm
                     }
-                    .disabled(isSaving || isDeleting)
+                    Section {
+                        Button(role: .destructive) {
+                            confirmDelete = true
+                        } label: {
+                            HStack {
+                                Spacer()
+                                if isDeleting { ProgressView() } else { Text(note.isActivity ? "Delete Activity" : "Delete Note") }
+                                Spacer()
+                            }
+                        }
+                        .disabled(isSaving || isDeleting)
+                    }
                 }
+                .listRowBackground(DashboardTheme.card)
             }
+            .dashboardList()
             .confirmationDialog(note.isActivity ? "Delete this activity?" : "Delete this note?",
                                 isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete", role: .destructive, action: deleteTapped)
@@ -839,9 +849,8 @@ struct EditNoteSheet: View {
             DatePicker("Date & time", selection: $noteDate, in: ...Date(), displayedComponents: [.date, .hourAndMinute])
         }
         Section("Meal") {
-            Picker("Type", selection: $meal) {
-                ForEach(MealTypeDefaults.options(including: meal), id: \.self) { Text($0) }
-            }
+            StyledPicker("Type", selection: $meal,
+                         options: MealTypeDefaults.options(including: meal).map { PickerOption(value: $0, label: $0) })
         }
         Section("Amounts") {
             NoteIntStepSliderRow(
@@ -869,16 +878,10 @@ struct EditNoteSheet: View {
     @ViewBuilder
     private var activityForm: some View {
         Section("Activity") {
-            Picker("Type", selection: $activityKind) {
-                ForEach(BackendAPI.ActivityKind.allCases) { kind in
-                    Label(kind.title, systemImage: kind.systemImage).tag(kind)
-                }
-            }
-            Picker("Intensity", selection: $activityIntensity) {
-                ForEach(BackendAPI.ActivityIntensityLevel.allCases) { level in
-                    Text(level.title).tag(level)
-                }
-            }
+            StyledPicker("Type", selection: $activityKind,
+                         options: BackendAPI.ActivityKind.allCases.map { PickerOption(value: $0, label: $0.title, icon: $0.systemImage) })
+            StyledPicker("Intensity", selection: $activityIntensity,
+                         options: BackendAPI.ActivityIntensityLevel.allCases.map { PickerOption(value: $0, label: $0.title) })
             NoteIntStepSliderRow(
                 title: "Duration", unit: "min",
                 value: $durationMin, range: 5...240, step: 5
@@ -974,27 +977,31 @@ struct LongActingInsulinSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Long-acting insulin") {
-                    HStack {
-                        Text("Insulin")
-                        Spacer()
-                        Text(insulinName).foregroundColor(.secondary)
-                    }
-                    Stepper(value: $dose, in: 0...100, step: 0.5) {
+                Group {
+                    Section("Long-acting insulin") {
                         HStack {
-                            Text("Dose")
+                            Text("Insulin")
                             Spacer()
-                            Text(String(format: "%.1f U", dose))
-                                .foregroundColor(.secondary)
-                                .monospacedDigit()
+                            Text(insulinName).foregroundColor(.secondary)
+                        }
+                        Stepper(value: $dose, in: 0...100, step: 0.5) {
+                            HStack {
+                                Text("Dose")
+                                Spacer()
+                                Text(String(format: "%.1f U", dose))
+                                    .foregroundColor(.secondary)
+                                    .monospacedDigit()
+                            }
+                        }
+                        DatePicker("Time", selection: $time, displayedComponents: [.hourAndMinute])
+                        if let site = InjectionZone.label(for: editing?.siteZone) {
+                            LabeledContent("Injection site", value: site)
                         }
                     }
-                    DatePicker("Time", selection: $time, displayedComponents: [.hourAndMinute])
-                    if let site = InjectionZone.label(for: editing?.siteZone) {
-                        LabeledContent("Injection site", value: site)
-                    }
                 }
+                .listRowBackground(DashboardTheme.card)
             }
+            .dashboardList()
             .navigationTitle(editing == nil ? "Log long-acting" : "Edit long-acting")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1068,36 +1075,34 @@ struct ActivityNoteSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Activity") {
-                    Picker("Type", selection: $kind) {
-                        ForEach(BackendAPI.ActivityKind.allCases) { item in
-                            Label(item.title, systemImage: item.systemImage).tag(item)
-                        }
+                Group {
+                    Section("Activity") {
+                        StyledPicker("Type", selection: $kind,
+                                     options: BackendAPI.ActivityKind.allCases.map { PickerOption(value: $0, label: $0.title, icon: $0.systemImage) })
+                        StyledPicker("Intensity", selection: $intensity,
+                                     options: BackendAPI.ActivityIntensityLevel.allCases.map { PickerOption(value: $0, label: $0.title) })
+                        NoteIntStepSliderRow(
+                            title: "Duration", unit: "min",
+                            value: $durationMin, range: 5...240, step: 5
+                        )
                     }
-                    Picker("Intensity", selection: $intensity) {
-                        ForEach(BackendAPI.ActivityIntensityLevel.allCases) { level in
-                            Text(level.title).tag(level)
-                        }
+                    Section("Start time") {
+                        DatePicker(
+                            "Started",
+                            selection: $startTime,
+                            in: ...Date(),
+                            displayedComponents: [.date, .hourAndMinute]
+                        )
                     }
-                    NoteIntStepSliderRow(
-                        title: "Duration", unit: "min",
-                        value: $durationMin, range: 5...240, step: 5
-                    )
+                    Section {
+                        Text("Logged activity feeds the glucose model during and after the session.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
                 }
-                Section("Start time") {
-                    DatePicker(
-                        "Started",
-                        selection: $startTime,
-                        in: ...Date(),
-                        displayedComponents: [.date, .hourAndMinute]
-                    )
-                }
-                Section {
-                    Text("Logged activity feeds the glucose model during and after the session.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
+                .listRowBackground(DashboardTheme.card)
             }
+            .dashboardList()
             .navigationTitle("Log activity")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
