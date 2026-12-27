@@ -148,3 +148,14 @@ final class NowPointTests: XCTestCase {
         XCTAssertNil(GlucoseChartPoint.now(now, current: 6.4, lastReading: nil))
     }
 }
+
+final class ChartYScaleTests: XCTestCase {
+    func testTargetBandSitsInTheMiddleForUsualValues() {
+        XCTAssertEqual(GlucoseChartScale.top(for: []), 14)
+        XCTAssertEqual(GlucoseChartScale.top(for: [3.1, 8.0, 12.4]), 14)
+    }
+
+    func testHighValuesStretchTheScaleSoTheyStayOnTheChart() {
+        XCTAssertEqual(GlucoseChartScale.top(for: [6, 17.2]), 19)
+    }
+}

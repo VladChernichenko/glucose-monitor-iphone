@@ -63,6 +63,17 @@ enum ForecastAnchoring {
     }
 }
 
+/// Vertical scale of the dashboard chart, LibreLink-like: it starts at 0 and reaches at least 14 mmol/L,
+/// which puts the 4-10 target band in the middle.
+enum GlucoseChartScale {
+    static let usualTop: Double = 14
+
+    /// The upper edge: the usual one, or one unit above the highest value when that is higher.
+    static func top(for values: [Double]) -> Double {
+        max(usualTop, (values.max() ?? 0).rounded(.up) + 1)
+    }
+}
+
 /// Time window for dashboard glucose charts.
 struct GlucoseChartWindow {
     let historyLookback: TimeInterval?
@@ -256,8 +267,9 @@ struct GlucoseHistoryChart: View {
                             AxisValueLabel(format: .dateTime.hour().minute())
                         }
                     }
+                    .chartYScale(domain: 0...yTop)
                     .chartYAxis {
-                        AxisMarks(position: .leading)
+                        AxisMarks(position: .leading, values: Array(stride(from: 3.0, through: yTop, by: 3.0)))
                     }
                     .modifier(ChartNoteMarkersOverlay(notes: notesOnChart))
                     .modifier(GlycemicEventPillsOverlay(events: eventsOnChart, domain: xDomain,
@@ -266,6 +278,11 @@ struct GlucoseHistoryChart: View {
                 .frame(height: 220)
             }
         }
+    }
+
+    private var yTop: Double {
+        GlucoseChartScale.top(for: displayHistory.map(\.mmol) + futurePrediction.map { $0.upper ?? $0.mmol }
+            + notesOnChart.compactMap(\.glucoseValue))
     }
 
     private var chartCore: some View {
