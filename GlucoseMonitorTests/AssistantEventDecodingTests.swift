@@ -290,4 +290,14 @@ final class AssistantEventDecodingTests: XCTestCase {
         let s = BackendAPI.assistantClientTime(Date(timeIntervalSince1970: 1_793_358_000), timeZone: berlin)
         XCTAssertEqual(s, "2026-10-30T12:00:00")
     }
+
+    func testMultipartSendsTheSecondAngleOnlyBesideAFirstPhoto() {
+        func body(_ first: Data?) -> String {
+            String(decoding: BackendAPI.assistantMultipartBody(text: "soup", photoJPEG: first,
+                secondPhotoJPEG: Data("side".utf8), clientTime: "t", timezone: "z", boundary: "b"), as: UTF8.self)
+        }
+        XCTAssertTrue(body(Data("top".utf8)).contains("name=\"photo2\"; filename=\"photo2.jpg\""))
+        XCTAssertTrue(body(Data("top".utf8)).contains("side"))
+        XCTAssertFalse(body(nil).contains("photo2"))
+    }
 }

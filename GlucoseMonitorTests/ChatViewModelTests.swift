@@ -23,6 +23,15 @@ final class ChatViewModelTests: XCTestCase {
         private(set) var hitRateFetches = 0
         func fetchHitRate() async throws -> BackendAPI.AssistantHitRate { hitRateFetches += 1; return try hitRate.get() }
 
+        private(set) var secondPhotos: [Data?] = []
+
+        func sendMessage(text: String?, photoJPEG: Data?, secondPhotoJPEG: Data?, clientTime: String,
+                         timezone: String, onEvent: @MainActor @escaping (BackendAPI.AssistantEvent) -> Void) async throws {
+            secondPhotos.append(secondPhotoJPEG)
+            try await sendMessage(text: text, photoJPEG: photoJPEG, clientTime: clientTime, timezone: timezone,
+                                  onEvent: onEvent)
+        }
+
         func sendMessage(text: String?, photoJPEG: Data?, clientTime: String, timezone: String,
                          onEvent: @MainActor @escaping (BackendAPI.AssistantEvent) -> Void) async throws {
             sent.append((text, photoJPEG, clientTime, timezone))
@@ -642,6 +651,14 @@ final class ChatViewModelTests: XCTestCase {
         XCTAssertEqual(fake.sent.first?.photo, Data([1, 2, 3]))
         guard case .user(_, let hasPhoto) = vm.items[0].kind else { return XCTFail("expected user bubble") }
         XCTAssertTrue(hasPhoto)
+    }
+
+    func testSecondAngleTravelsWithTheFirst() async {
+        let fake = FakeAssistantService()
+        fake.scriptedEvents = [.token("Looks like soup.")]
+        let vm = makeVM(fake)
+        await vm.send(text: "", photoJPEG: Data([1, 2, 3]), secondPhotoJPEG: Data([4]))
+        XCTAssertEqual(fake.secondPhotos, [Data([4])])
     }
 
     func testPhotoOfADeletedMealNoteLeavesTheSentBubble() async {
