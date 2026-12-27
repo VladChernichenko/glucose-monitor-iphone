@@ -583,11 +583,20 @@ struct NoteEditorSheet: View {
             HStack(spacing: 0) {
                 forecastCell(label: "Now", value: cur)
                 if !appState.forecastHiddenWhileLearning {
+                // Only as far as the forecast goes; before 2 h that is its last point.
+                if let short = calc?.shortHorizonLabel {
+                    forecastArrow()
+                    forecastCell(label: short, value: calc?.predictionPath?.last?.predictedGlucose)
+                }
+                if calc?.forecastReaches(120) != false {
                 forecastArrow()
                 forecastCell(label: "2 h",  value: calc?.twoHourPrediction)
+                }
+                if calc?.forecastReaches(240) != false {
                 forecastArrow()
                 forecastCell(label: "4 h",  value: calc?.fourHourPrediction)
-                if calc?.eightHourPrediction != nil {
+                }
+                if calc?.eightHourPrediction != nil && calc?.forecastReaches(240) != false {
                     forecastArrow()
                     forecastCell(label: "8 h", value: calc?.eightHourPrediction)
                 }

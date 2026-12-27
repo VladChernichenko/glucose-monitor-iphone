@@ -248,6 +248,8 @@ enum MealPlanRules {
             return "No dose advice \u{2014} your insulin settings look incomplete. Check them in Settings."
         case "GLUCOSE_IMPLAUSIBLE_UNIT":
             return "No dose advice \u{2014} the glucose reading looks implausible. Check the sensor or do a fingerstick."
+        case "FORECAST_UNRELIABLE":
+            return "No dose advice \u{2014} the forecast isn't reliable yet. The app is still learning from your meals."
         case "FORECAST_LOW":
             return "No dose advice \u{2014} with this dose the forecast goes low. Eat or treat first, then plan again."
         default:

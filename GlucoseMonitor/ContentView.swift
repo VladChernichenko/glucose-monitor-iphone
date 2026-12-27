@@ -965,15 +965,18 @@ struct DashboardView: View {
         if let calc, !hideForecast {
             // Tap switches the single forecast slot between 2h and 4h (same position),
             // so high 2-digit values never get truncated by trying to show both at once.
-            let showFour = expanded && fourHour != nil
-            let forecastValue: Double = showFour ? (fourHour ?? calc.twoHourPrediction) : calc.twoHourPrediction
+            // A forecast that stops before 2 h fills the slot with its last point, under its own label.
+            let short = calc.shortHorizonLabel
+            let showFour = expanded && fourHour != nil && calc.forecastReaches(240)
+            let forecastValue: Double = short != nil ? (fourHour ?? calc.twoHourPrediction)
+                : showFour ? (fourHour ?? calc.twoHourPrediction) : calc.twoHourPrediction
             VStack(alignment: .leading, spacing: 2) {
                 // Label row
                 HStack(spacing: 0) {
                     Text("Now")
                         .frame(minWidth: 60, alignment: .leading)
                     Spacer().frame(width: 36)
-                    Text(showFour ? "4h forecast" : "2h forecast")
+                    Text(short.map { "\($0) forecast" } ?? (showFour ? "4h forecast" : "2h forecast"))
                 }
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(.secondary)
@@ -1139,7 +1142,7 @@ struct DashboardView: View {
                 notes: appState.notes,
                 window: window,
                 currentGlucose: appState.currentGlucoseMmolForAPI(),
-                events: appState.glycemicEvents,
+                events: appState.chartGlycemicEvents,
                 onSelectEvent: { selectedGlycemicEvent = $0 }
             )
         }
@@ -1256,9 +1259,11 @@ struct DashboardView: View {
                 Button { showActivity = true } label: {
                     quickActionRow(title: "Log activity", systemImage: "figure.run")
                 }
-                Divider()
-                Button { showTwinForecast = true } label: {
-                    quickActionRow(title: "Forecast at each log", systemImage: "chart.line.uptrend.xyaxis")
+                if !appState.forecastHiddenAsUnreliable {
+                    Divider()
+                    Button { showTwinForecast = true } label: {
+                        quickActionRow(title: "Forecast at each log", systemImage: "chart.line.uptrend.xyaxis")
+                    }
                 }
                 // SickModeSection renders nothing when sick mode is off and data is from cache.
                 if appState.sickMode?.active == true || !appState.calculationsFromCache {

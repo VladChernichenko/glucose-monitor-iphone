@@ -164,7 +164,8 @@ struct ChatOverlayView: View {
 
     @ViewBuilder
     private var hitRatePill: some View {
-        if let label = model.hitRateLabel {
+        // Opens "Forecast at each log", so it goes with the forecast.
+        if !appState.forecastHiddenAsUnreliable, let label = model.hitRateLabel {
             Button { showTwinForecast = true } label: {
                 Text(label)
                     .font(.caption.weight(.semibold))

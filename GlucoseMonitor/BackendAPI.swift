@@ -365,6 +365,19 @@ enum BackendAPI {
         /// Whether the forecast is reliable enough to show; nil when the backend didn't judge it (older
         /// backend, check switched off, malformed): the forecast then shows as before.
         let forecastReliability: ForecastReliability?
+        /// How far ahead the forecast goes, because that is as far as it has been right for this user;
+        /// 0 when not even 30 min, nil when not limited. The path is already cut to it.
+        let forecastHorizonMinutes: Int?
+
+        /// Whether the forecast goes at least `minutes` ahead.
+        func forecastReaches(_ minutes: Int) -> Bool { (forecastHorizonMinutes ?? Int.max) >= minutes }
+
+        /// "30 min", "1h", "1.5h" for a forecast that stops before 2 h; nil otherwise.
+        var shortHorizonLabel: String? {
+            guard let m = forecastHorizonMinutes, m > 0, m < 120 else { return nil }
+            if m < 60 { return "\(m) min" }
+            return m % 60 == 0 ? "\(m / 60)h" : String(format: "%.1fh", Double(m) / 60)
+        }
 
         /// The backend's verdict on this forecast. `shown == false`: the dashboard hides the forecast line,
         /// its 2 h / 4 h numbers and the late-protein note, and stretches the chart over the history.
@@ -426,7 +439,7 @@ enum BackendAPI {
             case activeCarbsOnBoard, activeInsulinOnBoard, twoHourPrediction, fourHourPrediction
             case eightHourPrediction
             case predictionTrend, confidence, factors, predictionPath, watch, sickMode, lateProteinRise
-            case forecastReliability
+            case forecastReliability, forecastHorizonMinutes
         }
 
         init(from decoder: Decoder) throws {
@@ -444,6 +457,7 @@ enum BackendAPI {
             sickMode = try? c.decodeIfPresent(SickModeStatus.self, forKey: .sickMode)
             lateProteinRise = try? c.decodeIfPresent(LateProteinRise.self, forKey: .lateProteinRise)
             forecastReliability = try? c.decodeIfPresent(ForecastReliability.self, forKey: .forecastReliability)
+            forecastHorizonMinutes = try? c.decodeIfPresent(Int.self, forKey: .forecastHorizonMinutes)
         }
 
         private static func decodeFlexible(

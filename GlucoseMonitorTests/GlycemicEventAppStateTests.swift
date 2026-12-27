@@ -33,6 +33,18 @@ final class GlycemicEventAppStateTests: XCTestCase {
         super.tearDown()
     }
 
+    func testHiddenForecast_hidesEventMarkersAndPrompt() throws {
+        let s = AppState()
+        s.glycemicEvents = [event("g1")]
+        s.glycemicPrompt = event("g1")
+        XCTAssertEqual(s.chartGlycemicEvents.count, 1)
+        s.calculations = try GlucoseMonitorAPI.jsonDecoder().decode(
+            BackendAPI.GlucoseCalculationsResponse.self,
+            from: Data(#"{"forecastReliability":{"shown":false,"score":0.1,"reasons":["LEARNING"]}}"#.utf8))
+        XCTAssertTrue(s.chartGlycemicEvents.isEmpty)
+        XCTAssertNil(s.visibleGlycemicPrompt)
+    }
+
     func testHypoPromptTakesPrecedence() {
         let s = AppState()
         s.glycemicPrompt = event("g1")
