@@ -1184,9 +1184,10 @@ enum BackendAPI {
     /// values when the note has no nutrition profile.
     static func initialMacroValues(from note: GlucoseNote) -> (protein: Int, fat: Int, fiber: Int) {
         let macros = parseNutritionProfile(note.nutritionProfile)
-        let protein = min(100, max(0, Int(((macros?.protein ?? 0) / 5).rounded()) * 5))
-        let fat = min(100, max(0, Int(((macros?.fat ?? 0) / 5).rounded()) * 5))
-        let fiber = min(50, max(0, Int((macros?.fiber ?? 0).rounded())))
+        func grams(_ value: Double?) -> Int { min(500, max(0, Int((value ?? 0).rounded()))) }
+        let protein = grams(macros?.protein)
+        let fat = grams(macros?.fat)
+        let fiber = grams(macros?.fiber)
         return (protein, fat, fiber)
     }
 

@@ -257,3 +257,25 @@ final class GlucometerEntryTests: XCTestCase {
         XCTAssertEqual(note.meal, "Other")
     }
 }
+
+final class MacroKindTests: XCTestCase {
+    func testStepsStayWithinRange() {
+        XCTAssertEqual(MacroKind.carbs.stepped(45, up: true), 50)
+        XCTAssertEqual(MacroKind.carbs.stepped(3, up: false), 0)
+        XCTAssertEqual(MacroKind.fiber.stepped(2, up: true), 3)
+        XCTAssertEqual(MacroKind.carbs.stepped(500, up: true), 500)
+    }
+
+    func testTypedGrams() {
+        XCTAssertEqual(MacroKind.grams(from: "22"), 22)
+        XCTAssertEqual(MacroKind.grams(from: ""), 0)
+        XCTAssertEqual(MacroKind.grams(from: "9999"), 500)
+        XCTAssertEqual(MacroKind.grams(from: "1a2"), 12)
+    }
+
+    func testEnergyAndBar() {
+        XCTAssertEqual(MacroKind.kcal(carbs: 45, protein: 20, fat: 20), 440)
+        XCTAssertEqual(MacroKind.protein.fill(20), 0.4, accuracy: 0.001)
+        XCTAssertEqual(MacroKind.fat.fill(90), 1)
+    }
+}

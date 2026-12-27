@@ -69,6 +69,122 @@ private struct NoteIntStepSliderRow: View {
     }
 }
 
+// MARK: - Meal macros
+
+/// One row of the meal editor.
+enum MacroKind: CaseIterable {
+    case carbs, protein, fat, fiber
+
+    static let limit = 500
+
+    var title: String {
+        switch self {
+        case .carbs: return "Carbs"
+        case .protein: return "Protein"
+        case .fat: return "Fat"
+        case .fiber: return "Fiber"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .carbs: return "fork.knife"
+        case .protein: return "fish.fill"
+        case .fat: return "drop.fill"
+        case .fiber: return "leaf.fill"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .carbs: return .orange
+        case .protein: return .blue
+        case .fat: return .yellow
+        case .fiber: return .green
+        }
+    }
+
+    private var step: Int { self == .fiber ? 1 : 5 }
+    /// Grams at which the bar is full.
+    private var full: Int {
+        switch self {
+        case .carbs: return 75
+        case .protein, .fat: return 50
+        case .fiber: return 15
+        }
+    }
+
+    func stepped(_ value: Int, up: Bool) -> Int {
+        min(Self.limit, max(0, value + (up ? step : -step)))
+    }
+
+    func fill(_ value: Int) -> Double { min(1, max(0, Double(value) / Double(full))) }
+
+    static func grams(from text: String) -> Int {
+        min(limit, Int(String(text.filter(\.isNumber).prefix(6))) ?? 0)
+    }
+
+    static func kcal(carbs: Int, protein: Int, fat: Int) -> Int { carbs * 4 + protein * 4 + fat * 9 }
+}
+
+private struct MacroRow: View {
+    let kind: MacroKind
+    @Binding var value: Int
+    let typing: Bool
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: kind.icon)
+                .font(.title3)
+                .foregroundStyle(kind.color)
+                .frame(width: 42, height: 42)
+                .background(kind.color.opacity(0.18), in: RoundedRectangle(cornerRadius: 10))
+            VStack(spacing: 8) {
+                HStack(spacing: 4) {
+                    Text(kind.title)
+                    Spacer(minLength: 4)
+                    if typing {
+                        TextField("0", text: Binding(get: { value == 0 ? "" : String(value) },
+                                                     set: { value = MacroKind.grams(from: $0) }))
+                            .keyboardType(.numberPad)
+                            .multilineTextAlignment(.trailing)
+                            .frame(width: 56)
+                            .padding(.horizontal, 4)
+                            .background(DashboardTheme.bubble, in: RoundedRectangle(cornerRadius: 6))
+                            .accessibilityLabel(kind.title)
+                    } else {
+                        Text(String(value))
+                    }
+                    Text("g")
+                }
+                .font(.body.weight(.semibold).monospacedDigit())
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.secondary.opacity(0.25))
+                        Capsule().fill(kind.color).frame(width: geo.size.width * kind.fill(value))
+                    }
+                }
+                .frame(height: 8)
+            }
+            HStack(spacing: 0) {
+                button("minus", label: "Less \(kind.title)", up: false)
+                Divider().frame(height: 20)
+                button("plus", label: "More \(kind.title)", up: true)
+            }
+            .background(Color.secondary.opacity(0.18), in: RoundedRectangle(cornerRadius: 10))
+        }
+        .padding(.vertical, 12)
+    }
+
+    private func button(_ icon: String, label: String, up: Bool) -> some View {
+        Button { value = kind.stepped(value, up: up) } label: {
+            Image(systemName: icon).frame(width: 40, height: 36).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+}
+
 // MARK: - Edit note
 
 struct EditNoteSheet: View {
@@ -91,6 +207,14 @@ struct EditNoteSheet: View {
     @State private var isDeleting = false
     @State private var confirmDelete = false
     @State private var deleteFailed = false
+    @State private var typing = false
+    @State private var newPhoto: UIImage?
+    @State private var photoSource: UIImagePickerController.SourceType = .camera
+    @State private var showPhotoPicker = false
+    @State private var choosingPhoto = false
+    @State private var photoFailed = false
+    /// Grams as the sheet opened; untouched ones are not written back.
+    private let initialGrams: [Int]
 
     init(note: BackendAPI.GlucoseNote, onSave: @escaping (BackendAPI.UpdateNoteBody) async -> Void) {
         self.note = note
@@ -111,15 +235,14 @@ struct EditNoteSheet: View {
             _descriptionText = State(initialValue: comment.isEmpty ? storedMeal
                                      : (hasMeal ? comment : storedMeal + ", " + comment))
         }
-        // iOS-3 fix: snap to 5g steps instead of 10g (35g -> 35, not 40g)
-        let roundedCarbs = min(100, max(0, Int((note.carbs / 5).rounded()) * 5))
-        _carbs = State(initialValue: roundedCarbs)
-        // Populate protein/fat/fiber from the stored nutrition profile (snap to the same step
-        // sizes as the sliders below, like carbs above).
+        let grams = min(MacroKind.limit, max(0, Int(note.carbs.rounded())))
+        _carbs = State(initialValue: grams)
+        // Populate protein/fat/fiber from the stored nutrition profile.
         let macros = BackendAPI.initialMacroValues(from: note)
         _protein = State(initialValue: macros.protein)
         _fat = State(initialValue: macros.fat)
         _fiber = State(initialValue: macros.fiber)
+        initialGrams = [grams, macros.protein, macros.fat, macros.fiber]
         let kind = note.activityType.flatMap { BackendAPI.ActivityKind(rawValue: $0) } ?? .walking
         let intensity = note.intensity.flatMap { BackendAPI.ActivityIntensityLevel(rawValue: $0) } ?? .moderate
         _activityKind = State(initialValue: kind)
@@ -129,29 +252,25 @@ struct EditNoteSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Group {
-                    if note.isActivity {
-                        activityForm
-                    } else {
-                        mealForm
-                    }
-                    Section {
-                        Button(role: .destructive) {
-                            confirmDelete = true
-                        } label: {
-                            HStack {
-                                Spacer()
-                                if isDeleting { ProgressView() } else { Text(note.isActivity ? "Delete Activity" : "Delete Note") }
-                                Spacer()
+            Group {
+                if note.isActivity {
+                    Form {
+                        Group {
+                            activityForm
+                            Section {
+                                Button(role: .destructive) { confirmDelete = true } label: {
+                                    deleteLabel.frame(maxWidth: .infinity)
+                                }
+                                .disabled(isSaving || isDeleting)
                             }
                         }
-                        .disabled(isSaving || isDeleting)
+                        .listRowBackground(DashboardTheme.card)
                     }
+                    .dashboardList()
+                } else {
+                    mealCards
                 }
-                .listRowBackground(DashboardTheme.card)
             }
-            .dashboardList()
             .confirmationDialog(note.isActivity ? "Delete this activity?" : "Delete this note?",
                                 isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete", role: .destructive, action: deleteTapped)
@@ -179,42 +298,130 @@ struct EditNoteSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", action: saveTapped)
+                        .buttonStyle(.borderedProminent)
+                        .foregroundStyle(.black)
                         .disabled(isSaving || isDeleting || (note.isActivity && durationMin <= 0))
                 }
             }
         }
+        .tint(DashboardTheme.line)
+    }
+
+    private var mealCards: some View {
+        ScrollView {
+            VStack(spacing: 20) {
+                headerCard
+                VStack(spacing: 0) {
+                    ForEach(MacroKind.allCases, id: \.self) { kind in
+                        MacroRow(kind: kind, value: binding(for: kind), typing: typing)
+                        Divider()
+                    }
+                    Button {
+                        if typing { hideKeyboard() }
+                        typing.toggle()
+                    } label: {
+                        Label(typing ? "Done typing" : "Quick keyboard entry", systemImage: "keyboard")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal)
+                .dashboardCard()
+                Button(role: .destructive) { confirmDelete = true } label: {
+                    deleteLabel
+                        .foregroundStyle(.red)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 16)
+                        .background(Color.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 16))
+                        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.red.opacity(0.35)))
+                }
+                .buttonStyle(.plain)
+                .disabled(isSaving || isDeleting)
+            }
+            .padding()
+        }
+        .background(DashboardTheme.background.ignoresSafeArea())
     }
 
     @ViewBuilder
-    private var mealForm: some View {
-        Section("Description") {
-            TextField("What did you eat?", text: $descriptionText, axis: .vertical)
-                .lineLimit(1...4)
+    private var deleteLabel: some View {
+        if isDeleting {
+            ProgressView()
+        } else {
+            Label(note.isActivity ? "Delete Activity" : "Delete Note", systemImage: "trash")
         }
-        if let photoUrl = note.photoUrl, !photoUrl.isEmpty {
-            Section("Photo") {
-                NotePhotoThumbnail(urlString: photoUrl, width: nil, height: 220, contentMode: .fit)
-                    .frame(maxWidth: .infinity)
-                    .listRowInsets(EdgeInsets())
+    }
+
+    private var headerCard: some View {
+        HStack(spacing: 16) {
+            Button { choosingPhoto = true } label: { photoTile }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Change photo")
+            VStack(alignment: .leading, spacing: 6) {
+                TextField("What did you eat?", text: $descriptionText, axis: .vertical)
+                    .lineLimit(1...5)
+                    .font(.title3.weight(.semibold))
+                let kcal = MacroKind.kcal(carbs: carbs, protein: protein, fat: fat)
+                if kcal > 0 {
+                    Text("Est. \(kcal) kcal").font(.subheadline).foregroundStyle(.secondary)
+                }
             }
         }
-        Section("Amounts") {
-            NoteIntStepSliderRow(
-                title: "Carbs (g)", unit: "g",
-                value: $carbs, range: 0...100, step: 5
-            )
-            NoteIntStepSliderRow(
-                title: "Protein (g)", unit: "g",
-                value: $protein, range: 0...100, step: 5
-            )
-            NoteIntStepSliderRow(
-                title: "Fat (g)", unit: "g",
-                value: $fat, range: 0...100, step: 5
-            )
-            NoteIntStepSliderRow(
-                title: "Fiber (g)", unit: "g",
-                value: $fiber, range: 0...50, step: 1
-            )
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+        .dashboardCard()
+        .confirmationDialog("Meal photo", isPresented: $choosingPhoto) {
+            Button("Take photo") { pickPhoto(.camera) }
+            Button("Choose from library") { pickPhoto(.photoLibrary) }
+            Button("Cancel", role: .cancel) {}
+        }
+        .fullScreenCover(isPresented: $showPhotoPicker) {
+            CameraPickerView(isPresented: $showPhotoPicker, sourceType: photoSource) { newPhoto = $0 }
+                .ignoresSafeArea()
+        }
+        .alert("Couldn't upload the photo", isPresented: $photoFailed) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("The other changes are saved. Tap Save to try again.")
+        }
+    }
+
+    private var photoTile: some View {
+        ZStack(alignment: .bottom) {
+            if let newPhoto {
+                Image(uiImage: newPhoto).resizable().scaledToFill()
+            } else if let url = note.photoUrl, !url.isEmpty {
+                NotePhotoThumbnail(urlString: url, width: 120, height: 120)
+            } else {
+                Color.secondary.opacity(0.18)
+                    .overlay(Image(systemName: "photo").font(.title2).foregroundStyle(.secondary))
+            }
+            Label(note.photoUrl == nil && newPhoto == nil ? "Add photo" : "Tap to change", systemImage: "camera.fill")
+                .font(.caption2)
+                .foregroundStyle(.white)
+                .padding(.horizontal, 8).padding(.vertical, 4)
+                .background(Color.black.opacity(0.55), in: Capsule())
+                .padding(.bottom, 6)
+        }
+        .frame(width: 120, height: 120)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func pickPhoto(_ source: UIImagePickerController.SourceType) {
+        photoSource = source
+        showPhotoPicker = true
+    }
+
+    private func binding(for kind: MacroKind) -> Binding<Int> {
+        switch kind {
+        case .carbs: return $carbs
+        case .protein: return $protein
+        case .fat: return $fat
+        case .fiber: return $fiber
         }
     }
 
@@ -271,14 +478,16 @@ struct EditNoteSheet: View {
                     durationMin: durationMin
                 )
             } else {
-                let macroProfile: String? = (protein > 0 || fat > 0 || fiber > 0)
+                // The stored profile holds more than these numbers, so only a real change replaces it.
+                let changed = [carbs, protein, fat, fiber] != initialGrams
+                let macroProfile: String? = changed && (protein > 0 || fat > 0 || fiber > 0)
                     ? BackendAPI.macroNutritionProfileJson(
                         carbs: Double(carbs), protein: Double(protein),
                         fat: Double(fat), fiber: Double(fiber))
                     : nil
                 body = BackendAPI.UpdateNoteBody(
                     timestamp: nil,   // nil keeps the logged time
-                    carbs: Double(carbs),
+                    carbs: carbs == initialGrams[0] ? nil : Double(carbs),
                     insulin: nil,   // nil keeps the logged dose
                     meal: meal,
                     comment: nil,   // set below from the description field
@@ -288,6 +497,10 @@ struct EditNoteSheet: View {
                 body.comment = descriptionText.trimmingCharacters(in: .whitespacesAndNewlines)
             }
             await onSave(body)
+            if let photo = newPhoto, !(await appState.replaceNotePhoto(id: note.id, image: photo)) {
+                await MainActor.run { isSaving = false; photoFailed = true }
+                return
+            }
             try? await Task.sleep(nanoseconds: 80_000_000)
             await MainActor.run {
                 hideKeyboard()

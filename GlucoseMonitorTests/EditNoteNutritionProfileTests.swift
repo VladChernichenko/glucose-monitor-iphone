@@ -72,28 +72,28 @@ final class EditNoteNutritionProfileTests: XCTestCase {
         XCTAssertEqual(macros.fiber, 0)
     }
 
-    // Protein/fat snap to 5g steps, matching the slider's step size.
-    func testInitialMacroValues_proteinAndFatSnapToFiveGramSteps() {
-        let note = makeNote(nutritionProfile: #"{"protein": 12, "fat": 18}"#)
+    // Grams can be typed exactly, so reopening a note must not move them to 5g steps.
+    func testInitialMacroValues_proteinAndFatKeepExactGrams() {
+        let note = makeNote(nutritionProfile: #"{"protein": 12, "fat": 17.6}"#)
         let macros = BackendAPI.initialMacroValues(from: note)
-        XCTAssertEqual(macros.protein, 10, "12g should round to the nearest 5g step (10)")
-        XCTAssertEqual(macros.fat, 20, "18g should round to the nearest 5g step (20)")
+        XCTAssertEqual(macros.protein, 12)
+        XCTAssertEqual(macros.fat, 18)
     }
 
-    // Fiber snaps to 1g steps, matching the slider's step size.
+    // Fiber rounds to whole grams.
     func testInitialMacroValues_fiberRoundsToNearestGram() {
         let note = makeNote(nutritionProfile: #"{"fiber": 6.6}"#)
         let macros = BackendAPI.initialMacroValues(from: note)
         XCTAssertEqual(macros.fiber, 7)
     }
 
-    // Values above the slider range must be clamped, not overflow the slider.
+    // Implausible stored values are limited to what the editor accepts.
     func testInitialMacroValues_clampsToSliderRange() {
-        let note = makeNote(nutritionProfile: #"{"protein": 250, "fat": 999, "fiber": 80}"#)
+        let note = makeNote(nutritionProfile: #"{"protein": 250, "fat": 999, "fiber": 800}"#)
         let macros = BackendAPI.initialMacroValues(from: note)
-        XCTAssertEqual(macros.protein, 100, "protein must be clamped to the 0...100 slider range")
-        XCTAssertEqual(macros.fat, 100, "fat must be clamped to the 0...100 slider range")
-        XCTAssertEqual(macros.fiber, 50, "fiber must be clamped to the 0...50 slider range")
+        XCTAssertEqual(macros.protein, 250)
+        XCTAssertEqual(macros.fat, 500)
+        XCTAssertEqual(macros.fiber, 500)
     }
 
     // Negative values must clamp to 0, not produce negative slider positions.
