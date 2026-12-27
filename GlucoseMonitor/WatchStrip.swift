@@ -34,7 +34,7 @@ extension AppState {
         let reasons = calculations?.forecastReliability?.reasons ?? []
         // Learning outranks the rest: no log brings the forecast back, only time does.
         if reasons.contains(.learning) {
-            return "No forecast yet: the app is still getting to know you. It starts after about 20 checked forecasts."
+            return "No forecast yet: the app is still getting to know you. It starts once it has forecast 10 of your meals correctly."
         }
         if reasons.first == .reboundAfterLow {
             return "Forecast hidden: rising after a low with no carbs logged. Log what you ate to get it back."
