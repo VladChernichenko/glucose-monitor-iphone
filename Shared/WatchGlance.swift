@@ -57,10 +57,21 @@ struct WatchGlance: Codable, Equatable {
         }
     }
 
+    /// One reading of the last hours, for the chart.
+    struct Point: Codable, Equatable {
+        let mmol: Double
+        /// Epoch milliseconds, as sent.
+        let at: Double
+    }
+
     let reading: Reading?
     let staleCause: StaleCause
     let twoHourPredictionMmol: Double?
     let watch: WatchStrip?
+    /// Nil from a server that does not send them yet.
+    var history: [Point]? = nil
+    var iob: Double? = nil
+    var cob: Double? = nil
 }
 
 extension WatchGlance {
@@ -71,5 +82,8 @@ extension WatchGlance {
         staleCause = (try? c.decodeIfPresent(StaleCause.self, forKey: .staleCause)) ?? .unknown
         twoHourPredictionMmol = (try? c.decodeIfPresent(Double.self, forKey: .twoHourPredictionMmol)) ?? nil
         watch = (try? c.decodeIfPresent(WatchStrip.self, forKey: .watch)) ?? nil
+        history = (try? c.decodeIfPresent([Point].self, forKey: .history)) ?? nil
+        iob = (try? c.decodeIfPresent(Double.self, forKey: .iob)) ?? nil
+        cob = (try? c.decodeIfPresent(Double.self, forKey: .cob)) ?? nil
     }
 }

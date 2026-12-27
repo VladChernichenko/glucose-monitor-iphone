@@ -134,4 +134,30 @@ final class GlancePresentationTests: XCTestCase {
         XCTAssertNil(p.readingAt)
         XCTAssertTrue(p.isStale)
     }
+
+    func testHistoryIobCobAndStatusComeFromTheServer() throws {
+        var g = try glance()
+        g.history = [WatchGlance.Point(mmol: 6.1, at: 1), WatchGlance.Point(mmol: 6.8, at: 2)]
+        g.iob = 0.94
+        g.cob = 0
+        let p = present(g)
+        XCTAssertEqual(p.history.count, 2)
+        XCTAssertEqual(p.iobText, "0.94 u")
+        XCTAssertEqual(p.cobText, "0 g")
+        XCTAssertEqual(p.status, "normal")
+    }
+
+    func testIobAndCobAreHiddenWhenTheLastRefreshFailedOrTheFetchIsOld() throws {
+        var g = try glance()
+        g.iob = 1
+        g.cob = 10
+        XCTAssertEqual(present(g, lastAttemptFailed: true).iobText, "--")
+        XCTAssertEqual(present(g, fetchedAgo: 601).cobText, "--")
+    }
+
+    func testAServerWithoutTheNewFieldsStillShows() throws {
+        let p = present(try glance())
+        XCTAssertTrue(p.history.isEmpty)
+        XCTAssertEqual(p.iobText, "--")
+    }
 }

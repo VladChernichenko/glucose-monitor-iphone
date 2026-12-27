@@ -31,6 +31,11 @@ struct GlucoseWidgetProvider: TimelineProvider {
                 let date = now.addingTimeInterval(TimeInterval(offset))
                 entries.append(GlucoseWidgetEntry(date: date, snapshot: snapshot))
             }
+            // By the minute after that: the age and "no new data" stay right if iOS delays the reload.
+            for minute in 6...60 {
+                let date = now.addingTimeInterval(TimeInterval(minute * 60))
+                entries.append(GlucoseWidgetEntry(date: date, snapshot: snapshot))
+            }
         }
         let reload = now.addingTimeInterval(Self.dataRefreshInterval)
         completion(Timeline(entries: entries, policy: .after(reload)))

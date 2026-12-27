@@ -95,6 +95,7 @@ struct GlanceComplicationView: View {
         .foregroundStyle(tint)
     }
 
+    /// Value, the last hours, then the alert or stale reason if there is one, else COB and IOB.
     private var rectangular: some View {
         VStack(alignment: .leading, spacing: 1) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
@@ -102,26 +103,30 @@ struct GlanceComplicationView: View {
                     .font(.system(size: 22, weight: .bold, design: .rounded))
                 Text(arrow)
                     .font(.headline)
+                    .foregroundStyle(.cyan)
                 Spacer(minLength: 0)
                 Text(age)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
             .foregroundStyle(tint)
-            if let line = secondLine {
-                Text(line)
-                    .font(.caption2)
-                    .lineLimit(2)
+            if let p, p.history.count >= 2 {
+                GlanceChart(history: p.history, forecastMmol: p.forecastMmol)
+                    .widgetAccentable()
             }
+            Text(footer)
+                .font(.caption2)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
         }
     }
 
-    /// The strip headline when there is an alert, else why the data is stale, else the 2 h prediction.
-    private var secondLine: String? {
+    private var footer: String {
         guard let p else { return "Open Glucose on your watch" }
         if let strip = p.strip { return strip.title }
         if let stale = p.stale { return stale.title }
-        return p.predictionText.map { "2h \($0) \(p.unitLabel)" }
+        let amounts = "COB \(p.cobText) \u{00B7} IOB \(p.iobText)"
+        return p.predictionText.map { "2h \($0) \u{00B7} \(amounts)" } ?? amounts
     }
 }
 

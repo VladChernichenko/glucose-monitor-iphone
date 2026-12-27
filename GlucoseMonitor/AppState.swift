@@ -556,7 +556,8 @@ final class AppState: ObservableObject {
             twoHourPredictionMmol: forecastHiddenAsUnreliable || calculations?.forecastReaches(120) == false
                 ? nil : calculations?.twoHourPrediction,
             chartPoints: Array(chart),
-            dataStale: libreDataStale
+            dataStale: libreDataStale,
+            status: currentReading?.status
         )
         snap.save()
         reloadWidgetTimelines()
