@@ -427,6 +427,14 @@ struct SwipeTabBar: View {
         .overlay(shape.stroke(DashboardTheme.border))
         .padding(.horizontal, 16)
         .padding(.bottom, 4)
+        // Content scrolled under the bar fades out, so nothing shows below or beside it.
+        .background {
+            LinearGradient(stops: [.init(color: Self.fill.opacity(0), location: 0),
+                                   .init(color: Self.fill, location: 0.55)],
+                           startPoint: .top, endPoint: .bottom)
+                .ignoresSafeArea(edges: .bottom)
+                .allowsHitTesting(false)
+        }
     }
 
     private func itemLabel(_ item: Item) -> some View {
