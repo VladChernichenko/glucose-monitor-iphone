@@ -305,3 +305,29 @@ final class MealRescaleTests: XCTestCase {
         XCTAssertEqual(text(out), "prepare me for: soup, bread (total) 250 g")
     }
 }
+
+// MARK: - Forecast training
+
+final class ForecastTrainingTests: XCTestCase {
+    func testTextsForThreeOfTen() {
+        let t = ForecastTraining(done: 3, needed: 10)
+        XCTAssertEqual(t.title, "\u{23F3} Learning your response: 3 of 10")
+        XCTAssertEqual(t.percent, "30%")
+        XCTAssertEqual(t.remaining, "7 to go")
+        XCTAssertEqual(t.hint, "Keep logging meals. Forecasts start once 10 are predicted correctly.")
+    }
+
+    func testProgressStaysWithinBounds() {
+        XCTAssertEqual(ForecastTraining(done: 14, needed: 10).fraction, 1)
+        XCTAssertEqual(ForecastTraining(done: -1, needed: 10).done, 0)
+    }
+
+    func testVerdictDecodesTheCountAndToleratesAnOlderBackend() throws {
+        typealias V = BackendAPI.GlucoseCalculationsResponse.ForecastReliability
+        func decode(_ json: String) throws -> V { try JSONDecoder().decode(V.self, from: Data(json.utf8)) }
+        let new = try decode(#"{"shown":false,"score":0,"reasons":["LEARNING"],"goodMeals":3,"goodMealsNeeded":10}"#)
+        XCTAssertEqual(new.goodMeals, 3)
+        XCTAssertEqual(new.goodMealsNeeded, 10)
+        XCTAssertNil(try decode(#"{"shown":false,"score":0,"reasons":["LEARNING"]}"#).goodMeals)
+    }
+}

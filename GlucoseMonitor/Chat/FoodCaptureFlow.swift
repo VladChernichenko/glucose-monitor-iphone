@@ -23,21 +23,26 @@ enum FoodCameraAuth {
     }
 }
 
-/// Classic bottom action sheet. SwiftUI `confirmationDialog` presents as a top/center card on current iOS.
+/// Camera or library, as a bottom mini window in the app's style. Presented through UIKit so any screen
+/// can ask for it without holding state.
 enum FoodSourcePicker {
-    static func present(hint: String, onCamera: @escaping () -> Void, onLibrary: @escaping () -> Void) {
+    static func present(title: String = "Add food", hint: String? = nil,
+                        onCamera: @escaping () -> Void, onLibrary: @escaping () -> Void) {
         guard let presenter = topViewController() else { return }
-        let sheet = UIAlertController(title: "Add food", message: hint, preferredStyle: .actionSheet)
-        sheet.addAction(UIAlertAction(title: "Take Photo", style: .default) { _ in onCamera() })
-        sheet.addAction(UIAlertAction(title: "Choose from Library", style: .default) { _ in onLibrary() })
-        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        if let popover = sheet.popoverPresentationController {
-            let view = presenter.view!
-            popover.sourceView = view
-            popover.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.maxY - 1, width: 1, height: 1)
-            popover.permittedArrowDirections = []
+        weak var shown: UIViewController?
+        // The camera can only be presented once this window has gone.
+        let close: (@escaping () -> Void) -> Void = { then in shown?.dismiss(animated: true, completion: then) }
+        let host = UIHostingController(rootView: PhotoSourceSheet(
+            title: title, hint: hint,
+            onCamera: { close(onCamera) },
+            onLibrary: { close(onLibrary) },
+            onCancel: { close({}) }))
+        host.modalPresentationStyle = .pageSheet
+        if let sheet = host.sheetPresentationController {
+            sheet.detents = [.custom { _ in PhotoSourceSheet.height }]
         }
-        presenter.present(sheet, animated: true)
+        shown = host
+        presenter.present(host, animated: true)
     }
 
     private static func topViewController() -> UIViewController? {
@@ -60,6 +65,44 @@ enum FoodSourcePicker {
             return topMost(from: selected)
         }
         return controller
+    }
+}
+
+struct PhotoSourceSheet: View {
+    static let height: CGFloat = 270
+
+    let title: String
+    let hint: String?
+    let onCamera: () -> Void
+    let onLibrary: () -> Void
+    let onCancel: () -> Void
+
+    var body: some View {
+        VStack(spacing: 10) {
+            VStack(spacing: 4) {
+                Text(title).font(.headline)
+                if let hint {
+                    Text(hint).font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+            .padding(.bottom, 4)
+            button("Take Photo", icon: "camera.fill", primary: true, action: onCamera)
+            button("Choose from Library", icon: "photo.on.rectangle", primary: false, action: onLibrary)
+            Button("Cancel", action: onCancel)
+                .font(.body)
+                .foregroundStyle(.secondary)
+                .frame(minHeight: 40)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(DashboardTheme.background.ignoresSafeArea())
+    }
+
+    private func button(_ text: String, icon: String, primary: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(text, systemImage: icon).frame(maxWidth: .infinity, minHeight: 50)
+        }
+        .buttonStyle(CardButtonStyle(isPrimary: primary, expands: true))
     }
 }
 
