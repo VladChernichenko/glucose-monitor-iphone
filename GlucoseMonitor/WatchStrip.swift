@@ -28,6 +28,15 @@ extension AppState {
     /// No forecast on the dashboard, for either reason: the chart then spans the history alone.
     var forecastHidden: Bool { forecastHiddenForStaleData || forecastHiddenAsUnreliable }
 
+    /// How far the app is from its first forecast; nil unless that is what hides it and the server
+    /// said how far.
+    var forecastTraining: ForecastTraining? {
+        guard forecastHiddenWhileLearning, !forecastHiddenForStaleData,
+              let verdict = calculations?.forecastReliability,
+              let done = verdict.goodMeals, let needed = verdict.goodMealsNeeded else { return nil }
+        return ForecastTraining(done: done, needed: needed)
+    }
+
     /// One line under the chart saying why the forecast is missing; nil while it shows.
     var forecastHiddenCaption: String? {
         guard forecastHiddenAsUnreliable, !forecastHiddenForStaleData else { return nil }

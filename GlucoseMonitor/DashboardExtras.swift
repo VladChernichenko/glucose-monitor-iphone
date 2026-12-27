@@ -869,6 +869,7 @@ struct MiniWindowButtons: View {
     let confirm: String
     let icon: String
     let isEnabled: Bool
+    var confirmColor: Color?
     let onCancel: () -> Void
     let onConfirm: () -> Void
 
@@ -881,8 +882,8 @@ struct MiniWindowButtons: View {
             }
             Button(action: onConfirm) {
                 label(confirm, icon: icon)
-                    .foregroundStyle(isEnabled ? Color.black : Color.secondary)
-                    .background(isEnabled ? DashboardTheme.line : Color.secondary.opacity(0.18),
+                    .foregroundStyle(!isEnabled ? Color.secondary : confirmColor == nil ? Color.black : .white)
+                    .background(isEnabled ? confirmColor ?? DashboardTheme.line : Color.secondary.opacity(0.18),
                                 in: RoundedRectangle(cornerRadius: 10))
             }
             .disabled(!isEnabled)
@@ -940,4 +941,99 @@ struct CardButtonStyle: ButtonStyle {
 extension ButtonStyle where Self == CardButtonStyle {
     static var cardPrimary: CardButtonStyle { CardButtonStyle(isPrimary: true) }
     static var cardOutline: CardButtonStyle { CardButtonStyle() }
+}
+
+// MARK: - Delete confirmation
+
+extension View {
+    /// "Delete this …?" as a mini window.
+    func deleteConfirmation(_ title: String, isPresented: Binding<Bool>, onDelete: @escaping () -> Void) -> some View {
+        modifier(DeleteConfirmation(title: title, isPresented: isPresented, onDelete: onDelete))
+    }
+}
+
+private struct DeleteConfirmation: ViewModifier {
+    let title: String
+    @Binding var isPresented: Bool
+    let onDelete: () -> Void
+    @State private var confirmed = false
+
+    func body(content: Content) -> some View {
+        // The action runs once the window has closed: it may close the screen underneath.
+        content.sheet(isPresented: $isPresented, onDismiss: {
+            guard confirmed else { return }
+            confirmed = false
+            onDelete()
+        }) {
+            DeleteConfirmationSheet(title: title,
+                                    onCancel: { isPresented = false },
+                                    onDelete: { confirmed = true; isPresented = false })
+        }
+    }
+}
+
+struct DeleteConfirmationSheet: View {
+    let title: String
+    let onCancel: () -> Void
+    let onDelete: () -> Void
+
+    var body: some View {
+        VStack(spacing: 14) {
+            VStack(spacing: 4) {
+                Text(title).font(.headline)
+                Text("This can't be undone.").font(.subheadline).foregroundStyle(.secondary)
+            }
+            MiniWindowButtons(confirm: "Delete", icon: "trash.fill", isEnabled: true, confirmColor: .red,
+                              onCancel: onCancel, onConfirm: onDelete)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(DashboardTheme.background.ignoresSafeArea())
+        .presentationDetents([.height(190)])
+    }
+}
+
+// MARK: - Forecast training
+
+/// Progress towards the first forecast.
+struct ForecastTraining: Equatable {
+    let done: Int
+    let needed: Int
+
+    init(done: Int, needed: Int) {
+        self.needed = max(needed, 1)
+        self.done = min(max(done, 0), self.needed)
+    }
+
+    var fraction: Double { Double(done) / Double(needed) }
+    var percent: String { "\(Int((fraction * 100).rounded()))%" }
+    /// What is counted is meals forecast correctly, not meals logged; the texts must not promise otherwise.
+    var title: String { "\u{23F3} Learning your response: \(done) of \(needed)" }
+    var remaining: String { "\(needed - done) to go" }
+    var hint: String { "Keep logging meals. Forecasts start once \(needed) are predicted correctly." }
+}
+
+struct ForecastTrainingCard: View {
+    let training: ForecastTraining
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "info.circle.fill").foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(training.title).font(.subheadline.weight(.semibold))
+                HStack(spacing: 10) {
+                    Text(training.percent).font(.caption.weight(.semibold)).foregroundStyle(DashboardTheme.line)
+                    ProgressView(value: training.fraction).tint(DashboardTheme.line)
+                    Text(training.remaining).font(.caption).foregroundStyle(.secondary)
+                }
+                Text(training.hint).font(.caption).foregroundStyle(.secondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(DashboardTheme.border))
+        .accessibilityElement(children: .combine)
+    }
 }

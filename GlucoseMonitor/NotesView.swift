@@ -211,7 +211,6 @@ struct EditNoteSheet: View {
     @State private var newPhoto: UIImage?
     @State private var photoSource: UIImagePickerController.SourceType = .camera
     @State private var showPhotoPicker = false
-    @State private var choosingPhoto = false
     @State private var photoFailed = false
     /// Grams as the sheet opened; untouched ones are not written back.
     private let initialGrams: [Int]
@@ -271,13 +270,8 @@ struct EditNoteSheet: View {
                     mealCards
                 }
             }
-            .confirmationDialog(note.isActivity ? "Delete this activity?" : "Delete this note?",
-                                isPresented: $confirmDelete, titleVisibility: .visible) {
-                Button("Delete", role: .destructive, action: deleteTapped)
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("This can't be undone.")
-            }
+            .deleteConfirmation(note.isActivity ? "Delete this activity?" : "Delete this note?",
+                                isPresented: $confirmDelete, onDelete: deleteTapped)
             .alert("Couldn't delete", isPresented: $deleteFailed) {
                 Button("OK", role: .cancel) {}
             } message: {
@@ -358,7 +352,11 @@ struct EditNoteSheet: View {
 
     private var headerCard: some View {
         HStack(spacing: 16) {
-            Button { choosingPhoto = true } label: { photoTile }
+            Button {
+                FoodSourcePicker.present(title: "Meal photo",
+                                         onCamera: { pickPhoto(.camera) },
+                                         onLibrary: { pickPhoto(.photoLibrary) })
+            } label: { photoTile }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Change photo")
             VStack(alignment: .leading, spacing: 6) {
@@ -374,11 +372,6 @@ struct EditNoteSheet: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding()
         .dashboardCard()
-        .confirmationDialog("Meal photo", isPresented: $choosingPhoto) {
-            Button("Take photo") { pickPhoto(.camera) }
-            Button("Choose from library") { pickPhoto(.photoLibrary) }
-            Button("Cancel", role: .cancel) {}
-        }
         .fullScreenCover(isPresented: $showPhotoPicker) {
             CameraPickerView(isPresented: $showPhotoPicker, sourceType: photoSource) { newPhoto = $0 }
                 .ignoresSafeArea()

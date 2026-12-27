@@ -395,13 +395,18 @@ enum BackendAPI {
             let shown: Bool
             let score: Double
             let reasons: [Reason]
+            /// Meals forecast right so far and how many the learning gate asks for; nil from an older backend.
+            var goodMeals: Int?
+            var goodMealsNeeded: Int?
 
-            enum CodingKeys: String, CodingKey { case shown, score, reasons }
+            enum CodingKeys: String, CodingKey { case shown, score, reasons, goodMeals, goodMealsNeeded }
 
-            init(shown: Bool, score: Double, reasons: [Reason]) {
+            init(shown: Bool, score: Double, reasons: [Reason], goodMeals: Int? = nil, goodMealsNeeded: Int? = nil) {
                 self.shown = shown
                 self.score = score
                 self.reasons = reasons
+                self.goodMeals = goodMeals
+                self.goodMealsNeeded = goodMealsNeeded
             }
 
             init(from decoder: Decoder) throws {
@@ -409,6 +414,8 @@ enum BackendAPI {
                 shown = try c.decode(Bool.self, forKey: .shown)
                 score = (try? c.decodeIfPresent(Double.self, forKey: .score)) ?? 0
                 reasons = (try? c.decodeIfPresent([Reason].self, forKey: .reasons)) ?? []
+                goodMeals = try? c.decodeIfPresent(Int.self, forKey: .goodMeals)
+                goodMealsNeeded = try? c.decodeIfPresent(Int.self, forKey: .goodMealsNeeded)
             }
         }
 

@@ -35,8 +35,7 @@ struct ContentView: View {
 
     var body: some View {
         // The pages follow the finger while swiping left/right; SwipeTabBar is the bottom tab bar.
-        // The tab bar floats over the pages like the iOS 26 system bar: scrolling content passes
-        // underneath the glass, and each page reserves the bar's height in its bottom safe area
+        // The tab bar floats over the pages: scrolling content passes underneath it, and each page reserves the bar's height in its bottom safe area
         // (`reservesTabBarSpace()`) so its last item can always be scrolled clear of the bar.
         SwipePager(selection: $selectedTab, dragFraction: $swipeFraction, pageCount: Self.tabItems.count) { index in
             page(index)
@@ -182,7 +181,7 @@ private struct ReservesTabBarSpace: ViewModifier {
 
 extension View {
     /// Keeps the floating tab bar's height clear at the bottom of this screen: scroll views can
-    /// still scroll under the glass, but their last item (and any bottom input bar) sits above it.
+    /// still scroll under the bar, but their last item (and any bottom input bar) sits above it.
     /// Apply inside each NavigationStack, on the root and on pushed screens, because a
     /// NavigationStack doesn't pass on safe-area insets added outside it.
     func reservesTabBarSpace() -> some View {
@@ -387,51 +386,27 @@ struct SwipeTabBar: View {
     let items: [Item]
 
 
+    /// Solid black in the dark theme: the iOS 26 glass let the content underneath show through.
+    private static let fill = Color(UIColor { $0.userInterfaceStyle == .dark ? .black : .white })
+
+    /// Floating bar; the selection pill tracks `position`, so it slides with the finger during a swipe
+    /// and animates with the page when the switch completes.
     var body: some View {
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            glassBar
-        } else {
-            classicBar
-        }
-        #else
-        classicBar
-        #endif
-    }
-
-    private func select(_ index: Int) {
-        withAnimation(.tabSwipe) { selection = index }
-    }
-
-    private func itemLabel(_ item: Item, weight: Font.Weight) -> some View {
-        VStack(spacing: 3) {
-            Image(systemName: item.systemImage)
-                .font(.system(size: 22))
-                .frame(height: 26)
-            Text(item.title)
-                .font(.system(size: 10, weight: weight))
-        }
-    }
-
-    #if compiler(>=6.2)
-    /// Floating glass capsule; the selection pill tracks `position`, so it slides with the finger
-    /// during a swipe and animates with the page when the switch completes.
-    @available(iOS 26.0, *)
-    private var glassBar: some View {
         let pillPosition = min(max(position, 0), CGFloat(items.count - 1))
         let highlighted = Int(pillPosition.rounded())
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
         return HStack(spacing: 0) {
             ForEach(items.indices, id: \.self) { index in
                 let item = items[index]
                 let isSelected = highlighted == index
                 Button {
-                    select(index)
+                    withAnimation(.tabSwipe) { selection = index }
                 } label: {
-                    itemLabel(item, weight: .semibold)
-                        .foregroundStyle(isSelected ? Color.accentColor : Color.primary)
+                    itemLabel(item)
+                        .foregroundStyle(isSelected ? DashboardTheme.line : Color.secondary)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 7)
-                        .contentShape(Capsule())
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(item.title)
@@ -441,43 +416,27 @@ struct SwipeTabBar: View {
         .background {
             GeometryReader { geo in
                 let itemWidth = geo.size.width / CGFloat(max(items.count, 1))
-                Capsule()
-                    .fill(Color.primary.opacity(0.12))
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(DashboardTheme.line.opacity(0.16))
                     .frame(width: itemWidth, height: geo.size.height)
                     .offset(x: pillPosition * itemWidth)
             }
         }
         .padding(4)
-        .glassEffect(.clear.interactive(), in: .capsule)
+        .background(Self.fill, in: shape)
+        .overlay(shape.stroke(DashboardTheme.border))
         .padding(.horizontal, 16)
         .padding(.bottom, 4)
     }
-    #endif
 
-    private var classicBar: some View {
-        VStack(spacing: 0) {
-            Divider()
-            HStack(spacing: 0) {
-                ForEach(items.indices, id: \.self) { index in
-                    let item = items[index]
-                    let isSelected = selection == index
-                    Button {
-                        select(index)
-                    } label: {
-                        itemLabel(item, weight: .medium)
-                            .frame(maxWidth: .infinity)
-                            .padding(.top, 7)
-                            .padding(.bottom, 3)
-                            .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(item.title)
-                    .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
-                }
-            }
+    private func itemLabel(_ item: Item) -> some View {
+        VStack(spacing: 3) {
+            Image(systemName: item.systemImage)
+                .font(.system(size: 22))
+                .frame(height: 26)
+            Text(item.title)
+                .font(.system(size: 10, weight: .semibold))
         }
-        .background(.bar)
     }
 }
 
@@ -1149,7 +1108,9 @@ struct DashboardView: View {
                 events: appState.chartGlycemicEvents,
                 onSelectEvent: { selectedGlycemicEvent = $0 }
             )
-            if let caption = appState.forecastHiddenCaption {
+            if let training = appState.forecastTraining {
+                ForecastTrainingCard(training: training)
+            } else if let caption = appState.forecastHiddenCaption {
                 Label(caption, systemImage: "info.circle.fill")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -1417,11 +1378,8 @@ private struct RecentNoteRow: View {
             }
             .buttonStyle(.plain)
             .frame(alignment: .center)
-            .alert("Delete note?", isPresented: $confirmDelete) {
-                Button("Yes", role: .destructive) {
-                    Task { await appState.deleteNote(id: note.id) }
-                }
-                Button("No", role: .cancel) {}
+            .deleteConfirmation("Delete this note?", isPresented: $confirmDelete) {
+                Task { await appState.deleteNote(id: note.id) }
             }
         }
         .padding(.vertical, 6)
