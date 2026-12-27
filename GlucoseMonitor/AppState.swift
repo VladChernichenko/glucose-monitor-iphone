@@ -175,6 +175,8 @@ final class AppState: ObservableObject {
         // eventual completion (after the awaits below) can detect the session changed and
         // skip writing stale post-logout data into @Published state.
         beginLocalSignOut()
+        // The server only signs out a live access token, which lasts an hour.
+        await GlucoseMonitorAPI.proactiveRefreshSessionTokens(minimumInterval: 0)
         await GlucoseMonitorAPI.logout()
         WatchSessionBridge.shared.signedOut()
         applyLoggedOutUIState()
@@ -227,6 +229,13 @@ final class AppState: ObservableObject {
         GlucoseMonitorAPI.sharedDefaults().removeObject(forKey: LockScreenWidgetSnapshot.storageKey)
         DashboardCache.clear()
         ChatHistoryCache.clear()
+        if let widget = WidgetSession.take() {
+            let base = GlucoseMonitorAPI.effectiveBackendBaseURL()
+            Task {
+                await SessionRevoker.revoke(accessToken: widget.accessToken, refreshToken: widget.refreshToken,
+                                            baseURL: base)
+            }
+        }
         LockScreenWidgetSnapshot.allWidgetKinds.forEach { WidgetCenter.shared.reloadTimelines(ofKind: $0) }
     }
 
@@ -561,6 +570,9 @@ final class AppState: ObservableObject {
         )
         snap.save()
         reloadWidgetTimelines()
+        if isAuthenticated {
+            Task { await WidgetSession.ensure() }
+        }
     }
 
     /// Push fresh snapshot to Home Screen / Lock Screen widgets (after foreground or background fetch).

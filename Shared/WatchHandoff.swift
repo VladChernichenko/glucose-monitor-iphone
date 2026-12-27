@@ -59,3 +59,39 @@ enum WatchHandoff {
         }
     }
 }
+
+/// Ends a device's session on the server (`POST /api/auth/logout`), so that signing out stops its
+/// tokens working and does not only remove them from the device.
+enum SessionRevoker {
+    typealias Send = (URLRequest) async -> (Data, Int)?
+
+    private struct Tokens: Decodable {
+        let accessToken: String
+        let refreshToken: String
+    }
+
+    static func revoke(accessToken: String, refreshToken: String, baseURL: String,
+                       send: Send = SessionRevoker.network) async {
+        func post(_ path: String, _ body: [String: String]) async -> (Data, Int)? {
+            guard let url = URL(string: baseURL + path) else { return nil }
+            var request = URLRequest(url: url)
+            request.httpMethod = "POST"
+            request.timeoutInterval = 15
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try? JSONEncoder().encode(body)
+            return await send(request)
+        }
+        let first = await post("/api/auth/logout", ["accessToken": accessToken, "refreshToken": refreshToken])
+        // The server refuses an access token past its hour, so renew and sign that pair out instead.
+        guard first?.1 == 400,
+              let renewed = await post("/api/auth/refresh", ["refreshToken": refreshToken]),
+              let tokens = try? JSONDecoder().decode(Tokens.self, from: renewed.0) else { return }
+        _ = await post("/api/auth/logout", ["accessToken": tokens.accessToken, "refreshToken": tokens.refreshToken])
+    }
+
+    static func network(_ request: URLRequest) async -> (Data, Int)? {
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              let code = (response as? HTTPURLResponse)?.statusCode else { return nil }
+        return (data, code)
+    }
+}

@@ -71,6 +71,12 @@ final class WatchSessionReceiver: NSObject, WCSessionDelegate, ObservableObject 
                 isSignedIn = true
                 generation += 1
             case .signedOut:
+                // The watch revokes its own session; read the tokens before they are cleared.
+                if let access = GlucoseMonitorAPI.storedAccessToken(),
+                   let refresh = GlucoseMonitorAPI.storedRefreshToken() {
+                    let base = GlucoseMonitorAPI.effectiveBackendBaseURL()
+                    Task { await SessionRevoker.revoke(accessToken: access, refreshToken: refresh, baseURL: base) }
+                }
                 // notify: false - a sign-out must not turn into a request for a new session.
                 GlucoseMonitorAPI.clearSession(notify: false)
                 GlanceStore.clear()

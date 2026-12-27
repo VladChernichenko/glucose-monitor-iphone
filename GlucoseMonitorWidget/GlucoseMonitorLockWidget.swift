@@ -22,7 +22,12 @@ struct GlucoseWidgetProvider: TimelineProvider {
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<GlucoseWidgetEntry>) -> Void) {
-        let snapshot = LockScreenWidgetSnapshot.load()
+        Task {
+            completion(Self.timeline(snapshot: await LockScreenWidgetSnapshot.refreshed()))
+        }
+    }
+
+    private static func timeline(snapshot: LockScreenWidgetSnapshot?) -> Timeline<GlucoseWidgetEntry> {
         let now = Date()
         var entries: [GlucoseWidgetEntry] = [GlucoseWidgetEntry(date: now, snapshot: snapshot)]
         if snapshot != nil {
@@ -38,7 +43,7 @@ struct GlucoseWidgetProvider: TimelineProvider {
             }
         }
         let reload = now.addingTimeInterval(Self.dataRefreshInterval)
-        completion(Timeline(entries: entries, policy: .after(reload)))
+        return Timeline(entries: entries, policy: .after(reload))
     }
 }
 

@@ -160,4 +160,42 @@ final class GlancePresentationTests: XCTestCase {
         XCTAssertTrue(p.history.isEmpty)
         XCTAssertEqual(p.iobText, "--")
     }
+
+    func testWidgetTakesTheServersNewerReading() throws {
+        let json = """
+        {"reading":{"mmol":7.2,"at":2000000,"trend":3,"direction":null,"libre":true},"staleCause":"NONE",
+         "twoHourPredictionMmol":null,"history":[{"mmol":6.9,"at":1000000},{"mmol":7.2,"at":2000000}],"iob":0.4,"cob":0}
+        """
+        let glance = try JSONDecoder().decode(LockScreenWidgetSnapshot.Glance.self, from: Data(json.utf8))
+        var old = LockScreenWidgetSnapshot.empty
+        old.savedAt = Date(timeIntervalSince1970: 1000)
+
+        let new = old.applying(glance)
+
+        XCTAssertEqual(new.glucoseValue, 7.2)
+        XCTAssertEqual(new.savedAt, Date(timeIntervalSince1970: 2000))
+        XCTAssertEqual(new.trendArrow, "→")
+        XCTAssertEqual(new.status, "normal")
+        XCTAssertEqual(new.iobUnits, 0.4)
+        XCTAssertEqual(new.chartPoints.count, 2)
+
+        var newer = new
+        newer.savedAt = Date(timeIntervalSince1970: 3000)
+        newer.glucoseValue = 5
+        XCTAssertEqual(newer.applying(glance).glucoseValue, 5)
+    }
+
+    func testSignOutRenewsAnExpiredSessionAndThenRevokesTheNewPair() async {
+        var calls: [(String, [String: String])] = []
+        await SessionRevoker.revoke(accessToken: "old-a", refreshToken: "old-r", baseURL: "https://x") { request in
+            let body = (try? JSONDecoder().decode([String: String].self, from: request.httpBody ?? Data())) ?? [:]
+            calls.append((request.url!.path, body))
+            if request.url!.path == "/api/auth/refresh" {
+                return (Data(#"{"accessToken":"new-a","refreshToken":"new-r"}"#.utf8), 200)
+            }
+            return (Data(), body["accessToken"] == "old-a" ? 400 : 200)
+        }
+        XCTAssertEqual(calls.map(\.0), ["/api/auth/logout", "/api/auth/refresh", "/api/auth/logout"])
+        XCTAssertEqual(calls.last?.1, ["accessToken": "new-a", "refreshToken": "new-r"])
+    }
 }
