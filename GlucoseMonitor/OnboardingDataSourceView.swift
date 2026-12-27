@@ -57,7 +57,7 @@ struct OnboardingDataSourceView: View {
                     .frame(maxWidth: .infinity)
                     .padding(14)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.cardPrimary)
                 .disabled(!vm.canContinue || vm.isBusy)
             }
             .padding()

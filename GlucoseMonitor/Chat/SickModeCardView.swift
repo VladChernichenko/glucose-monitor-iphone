@@ -87,7 +87,7 @@ struct SickModeChatCardView: View {
             case .end:
                 Text("End sick mode?").font(.subheadline)
                 Button("End sick mode", role: .destructive, action: actions.onEnd)
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.cardOutline)
                     .disabled(actions.isBusy)
             }
         }
@@ -122,7 +122,7 @@ struct SickModeChatCardView: View {
         Button("Turn on") {
             if let severity { actions.onTurnOn(severity, since) }
         }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(.cardPrimary)
         .disabled(severity == nil || actions.isBusy)
     }
 }

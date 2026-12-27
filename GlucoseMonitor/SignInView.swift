@@ -118,7 +118,7 @@ private struct SignInForm: View {
                 .frame(maxWidth: .infinity)
                 .padding(14)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.cardPrimary)
             .disabled(isBusy || username.isEmpty || password.isEmpty)
         }
         .padding()

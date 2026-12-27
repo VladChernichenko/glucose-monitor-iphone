@@ -442,9 +442,7 @@ struct SettingsView: View {
                             } label: {
                                 Text("Save").frame(maxWidth: .infinity)
                             }
-                            .buttonStyle(.borderedProminent)
-                            .controlSize(.large)
-                            .tint(.blue)
+                            .buttonStyle(CardButtonStyle(isPrimary: true, expands: true))
                             .listRowBackground(Color.clear)
                             .listRowInsets(EdgeInsets())
                             .disabled(!CalculationSettingsSaveRule.canSave(
@@ -473,9 +471,7 @@ struct SettingsView: View {
                             } label: {
                                 Text("Sign Out").frame(maxWidth: .infinity)
                             }
-                            .buttonStyle(.bordered)
-                            .tint(.red)
-                            .controlSize(.large)
+                            .buttonStyle(CardButtonStyle(expands: true))
                             .listRowBackground(Color.clear)
                             .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 0, trailing: 0))
                         }

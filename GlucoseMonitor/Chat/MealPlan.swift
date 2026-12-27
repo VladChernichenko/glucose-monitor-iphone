@@ -142,7 +142,7 @@ extension BackendAPI {
 
         var phase: MealPlanPhase? { MealPlanPhase(rawValue: state) }
 
-        /// Not eating, or its meal (or everything it logged) was deleted: its explanation is shown struck through.
+        /// Not eating, or its meal (or everything it logged) was deleted.
         var isVoid: Bool { phase == .skipped || notesDeleted == true || mealDeleted == true }
     }
 
@@ -249,7 +249,7 @@ enum MealPlanRules {
         case "GLUCOSE_IMPLAUSIBLE_UNIT":
             return "No dose advice \u{2014} the glucose reading looks implausible. Check the sensor or do a fingerstick."
         case "FORECAST_UNRELIABLE":
-            return "No dose advice \u{2014} the forecast isn't reliable yet. The app is still learning from your meals."
+            return "AI is learning from your meals. No dose suggested yet (needs at least 10 well-forecast meals)."
         case "FORECAST_LOW":
             return "No dose advice \u{2014} with this dose the forecast goes low. Eat or treat first, then plan again."
         default:
@@ -390,6 +390,26 @@ enum MealPlanRules {
         guard p.phase == .took else { return false }
         if let eatAt = eatAt(p) { return now > eatAt.addingTimeInterval(overdueGrace) }
         return p.overdueAt.map { now > $0 } ?? false
+    }
+
+    /// The same foods at a new total weight. Weighed foods keep their proportions; a single food takes
+    /// the whole weight; several unweighed ones are sent as one dish with that total.
+    static func rescaled(_ items: [BackendAPI.MealPlanItem], to total: Double) -> [BackendAPI.MealPlanItem] {
+        func bare(_ name: String) -> String {
+            name.replacingOccurrences(of: #"\s*\d+(?:[.,]\d+)?\s*g\b"#, with: "",
+                                      options: [.regularExpression, .caseInsensitive])
+                .trimmingCharacters(in: CharacterSet(charactersIn: " ,\u{00B7}"))
+        }
+        let known = items.compactMap(\.grams).reduce(0, +)
+        if known > 0 {
+            return items.map { item in
+                .init(name: bare(item.name), grams: item.grams.map { (($0 * total / known) * 10).rounded() / 10 })
+            }
+        }
+        let names = items.map { bare($0.name) }.filter { !$0.isEmpty }
+        guard !names.isEmpty else { return [] }
+        let dish = names.count == 1 ? names[0] : names.joined(separator: ", ") + " (total)"
+        return [.init(name: dish, grams: total)]
     }
 
     /// Edit re-plans through the chat (there is no re-plan endpoint): "prepare me for: rye bread 40 g, soup".

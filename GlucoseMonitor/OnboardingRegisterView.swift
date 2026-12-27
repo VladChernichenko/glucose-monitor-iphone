@@ -74,7 +74,7 @@ struct OnboardingRegisterView: View {
                     .frame(maxWidth: .infinity)
                     .padding(14)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.cardPrimary)
                 .disabled(!vm.canSubmit)
             }
             .padding()

@@ -279,3 +279,29 @@ final class MacroKindTests: XCTestCase {
         XCTAssertEqual(MacroKind.fat.fill(90), 1)
     }
 }
+
+final class MealRescaleTests: XCTestCase {
+    private func item(_ name: String, _ grams: Double?) -> BackendAPI.MealPlanItem { .init(name: name, grams: grams) }
+
+    private func text(_ items: [BackendAPI.MealPlanItem]) -> String { MealPlanRules.replanMessage(items) }
+
+    func testOneFoodGetsTheNewWeight() {
+        let out = MealPlanRules.rescaled([item("pizza 139.2 g", nil)], to: 200)
+        XCTAssertEqual(text(out), "prepare me for: pizza 200 g")
+    }
+
+    func testWeighedFoodsKeepTheirProportions() {
+        let out = MealPlanRules.rescaled([item("rice", 100), item("chicken", 50)], to: 300)
+        XCTAssertEqual(out.map(\.grams), [200, 100])
+    }
+
+    func testUnweighedFoodsStayWhileWeighedOnesShareTheWeight() {
+        let out = MealPlanRules.rescaled([item("soup", nil), item("bread", 40)], to: 60)
+        XCTAssertEqual(out.map(\.grams), [nil, 60])
+    }
+
+    func testSeveralUnweighedFoodsGetOneTotal() {
+        let out = MealPlanRules.rescaled([item("soup", nil), item("bread", nil)], to: 250)
+        XCTAssertEqual(text(out), "prepare me for: soup, bread (total) 250 g")
+    }
+}

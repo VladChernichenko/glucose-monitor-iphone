@@ -298,7 +298,7 @@ struct EditNoteSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", action: saveTapped)
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.cardPrimary)
                         .foregroundStyle(.black)
                         .disabled(isSaving || isDeleting || (note.isActivity && durationMin <= 0))
                 }

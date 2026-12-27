@@ -109,9 +109,9 @@ struct NoteRemovalBubble: View {
                 case .proposed:
                     HStack(spacing: 8) {
                         Button("Remove", role: .destructive, action: actions.onRemove)
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.cardPrimary)
                         Button("Keep", action: actions.onKeep)
-                            .buttonStyle(.bordered)
+                            .buttonStyle(.cardOutline)
                     }
                     .disabled(actions.isBusy)
                 case .removed:

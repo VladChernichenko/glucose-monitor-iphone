@@ -16,8 +16,6 @@ struct ChatMessageRow: View {
     var removal: ((NoteRemovalCard) -> NoteRemovalActions)?
     /// Actions for a sick mode card row (Turn on / End sick mode).
     var sickMode: ((SickModeChatCard) -> SickModeChatActions)?
-    /// The explanation of a declined or deleted meal plan: struck through and muted.
-    var struck = false
     /// The photo itself when it was sent from this device in this session; otherwise a "Photo" label.
     var sentPhoto: UIImage? = nil
     @State private var showFullPhoto = false
@@ -61,6 +59,9 @@ struct ChatMessageRow: View {
                                     .foregroundStyle(.white.opacity(0.9))
                             }
                             if !text.isEmpty { Text(text) }
+                            Text(ChatFormatting.clock(item.createdAt))
+                                .font(.caption2)
+                                .foregroundStyle(.white.opacity(0.65))
                         }
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
@@ -78,12 +79,12 @@ struct ChatMessageRow: View {
                     if text.isEmpty {
                         TypingDots()
                     } else {
-                        Text(text).strikethrough(struck).textSelection(.enabled)
+                        Text(text).textSelection(.enabled)
                     }
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
-                .foregroundStyle(item.isFailed || struck ? .secondary : .primary)
+                .foregroundStyle(item.isFailed ? .secondary : .primary)
                 .background(DashboardTheme.bubble, in: RoundedRectangle(cornerRadius: 16))
                 Spacer(minLength: 48)
             }
@@ -159,8 +160,8 @@ struct GlycemicPromptBubble: View {
                     Button("Not sure", action: actions.onNotSure)
                     Button("Nothing", action: actions.onNothing)
                 }
-                .font(.footnote)
-                .foregroundColor(.secondary)
+                .buttonStyle(.cardOutline)
+                .controlSize(.small)
                 .disabled(actions.isBusy)
             }
             .padding(.horizontal, 12)
@@ -191,8 +192,7 @@ struct LoggedRow: View {
                 Text("Undone").font(.caption).foregroundStyle(.secondary)
             } else {
                 Button("Undo", action: onUndo)
-                    .font(.caption.weight(.semibold))
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.cardOutline)
                     .controlSize(.small)
                     .disabled(entry.undoMessageId == nil)
             }
@@ -223,7 +223,7 @@ struct DoseFollowUpRow: View {
                     buttons("Pre-bolus", { actions.onPurpose("MEAL") },
                             "Correction", { actions.onPurpose("CORRECTION") })
                 case .meal:
-                    buttons("Take photo", actions.onTakePhoto, "Write", actions.onWrite)
+                    buttons("Take photo", actions.onTakePhoto, "Write", actions.onWrite, leads: true)
                 case .correctionSaved:
                     EmptyView()
                 }
@@ -244,13 +244,13 @@ struct DoseFollowUpRow: View {
     }
 
     private func buttons(_ first: String, _ onFirst: @escaping () -> Void,
-                         _ second: String, _ onSecond: @escaping () -> Void) -> some View {
+                         _ second: String, _ onSecond: @escaping () -> Void,
+                         leads: Bool = false) -> some View {
+        // `leads` fills the first button; a real either/or (pre-bolus or correction) stays even.
         HStack(spacing: 8) {
-            Button(first, action: onFirst)
-            Button(second, action: onSecond)
+            Button(first, action: onFirst).buttonStyle(CardButtonStyle(isPrimary: leads, expands: true))
+            Button(second, action: onSecond).buttonStyle(CardButtonStyle(expands: true))
         }
-        .font(.subheadline.weight(.semibold))
-        .buttonStyle(.bordered)
         .disabled(actions.isBusy)
     }
 }
