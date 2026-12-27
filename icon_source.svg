@@ -1,61 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0.4" y2="1">
-      <stop offset="0%" stop-color="#0E1C3A"/>
-      <stop offset="100%" stop-color="#0A2D3E"/>
+    <radialGradient id="bg" cx="50%" cy="42%" r="72%">
+      <stop offset="0%" stop-color="#1B3A5C"/>
+      <stop offset="100%" stop-color="#070F22"/>
+    </radialGradient>
+    <linearGradient id="drop" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="#7CF5C4"/>
+      <stop offset="55%" stop-color="#22D3A6"/>
+      <stop offset="100%" stop-color="#0E9FB5"/>
     </linearGradient>
-    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
-      <feGaussianBlur in="SourceGraphic" stdDeviation="28" result="b"/>
-      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
-    </filter>
   </defs>
-
-  <!-- Background -->
   <rect width="1024" height="1024" fill="url(#bg)"/>
-
-  <!-- Subtle warm glow behind number -->
-  <radialGradient id="warmGlow" cx="44%" cy="50%" r="40%">
-    <stop offset="0%" stop-color="#FF9420" stop-opacity="0.08"/>
-    <stop offset="100%" stop-color="#FF9420" stop-opacity="0"/>
-  </radialGradient>
-  <rect width="1024" height="1024" fill="url(#warmGlow)"/>
-
-  <!-- Number: left-aligned to leave room for arrow -->
-  <!-- Glow pass -->
-  <text x="200" y="600"
-        font-family="-apple-system,'Helvetica Neue',Arial,sans-serif"
-        font-size="340" font-weight="800"
-        text-anchor="start"
-        fill="#FF9420" fill-opacity="0.28"
-        filter="url(#glow)">5.8</text>
-  <!-- Solid pass -->
-  <text x="200" y="600"
-        font-family="-apple-system,'Helvetica Neue',Arial,sans-serif"
-        font-size="340" font-weight="800"
-        text-anchor="start"
-        fill="#FF9420">5.8</text>
-
-  <!-- Trend arrow ↗ — top right, large and bold -->
-  <!-- Glow -->
-  <polyline points="720,220 860,220 860,360"
-            fill="none" stroke="#FF9420" stroke-width="52"
-            stroke-linecap="round" stroke-linejoin="round"
-            fill-opacity="0" stroke-opacity="0.22"
-            filter="url(#glow)"/>
-  <line x1="690" y1="390" x2="860" y2="220"
-        stroke="#FF9420" stroke-width="52" stroke-linecap="round"
-        stroke-opacity="0.22" filter="url(#glow)"/>
-  <!-- Solid -->
-  <polyline points="720,220 860,220 860,360"
-            fill="none" stroke="#FF9420" stroke-width="52"
-            stroke-linecap="round" stroke-linejoin="round"/>
-  <line x1="690" y1="390" x2="860" y2="220"
-        stroke="#FF9420" stroke-width="52" stroke-linecap="round"/>
-
-  <!-- Unit — bottom, subtle -->
-  <text x="512" y="760"
-        font-family="-apple-system,'Helvetica Neue',Arial,sans-serif"
-        font-size="72" font-weight="400" letter-spacing="3"
-        text-anchor="middle"
-        fill="white" fill-opacity="0.28">mmol/L</text>
+  <path d="M512 132 C512 132 236 450 236 622 C236 774 360 892 512 892 C664 892 788 774 788 622 C788 450 512 132 512 132 Z" fill="url(#drop)"/>
+  <path d="M292 660 C352 660 372 560 436 560 C504 560 516 708 588 708 C650 708 664 612 712 578"
+        fill="none" stroke="#08152C" stroke-width="54" stroke-linecap="round"/>
+  <circle cx="712" cy="578" r="58" fill="#FFFFFF" stroke="#08152C" stroke-width="28"/>
 </svg>

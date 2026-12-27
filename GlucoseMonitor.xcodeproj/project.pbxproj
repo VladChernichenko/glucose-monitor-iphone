@@ -150,6 +150,7 @@
 		C00000000000000000000018 /* GlucoseMonitorAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000003 /* GlucoseMonitorAPI.swift */; };
 		C00000000000000000000019 /* GlanceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6000000000000000000000B /* GlanceStore.swift */; };
 		C0000000000000000000000E /* GlucoseMonitorWatchComplication.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C00000000000000000000001 /* GlucoseMonitorWatchComplication.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		700000000000000000000070 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000070 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -348,6 +349,7 @@
 		C00000000000000000000003 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		C00000000000000000000004 /* GlucoseMonitorWatchComplication.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = GlucoseMonitorWatchComplication.entitlements; sourceTree = "<group>"; };
 		B60000000000000000000012 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		600000000000000000000070 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -496,6 +498,7 @@
 		800000000000000000000004 /* GlucoseMonitorWatch */ = {
 			isa = PBXGroup;
 			children = (
+				600000000000000000000070 /* Assets.xcassets */,
 				B60000000000000000000012 /* Info.plist */,
 				B60000000000000000000011 /* GlanceRefresher.swift */,
 				B60000000000000000000010 /* AlertNotifier.swift */,
@@ -758,6 +761,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				700000000000000000000070 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1085,6 +1089,7 @@
 		A000000000000000000000021 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = GlucoseMonitorWatch/GlucoseMonitorWatch.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
@@ -1115,6 +1120,7 @@
 		A000000000000000000000022 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = GlucoseMonitorWatch/GlucoseMonitorWatch.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
