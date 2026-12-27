@@ -65,7 +65,7 @@ struct ChatMessageRow: View {
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
                         .foregroundStyle(.white)
-                        .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 16))
+                        .background(DashboardTheme.userBubble, in: RoundedRectangle(cornerRadius: 16))
                     }
                 }
             }
@@ -84,7 +84,7 @@ struct ChatMessageRow: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
                 .foregroundStyle(item.isFailed || struck ? .secondary : .primary)
-                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16))
+                .background(DashboardTheme.bubble, in: RoundedRectangle(cornerRadius: 16))
                 Spacer(minLength: 48)
             }
         case .logged(let entry):
@@ -165,7 +165,7 @@ struct GlycemicPromptBubble: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16))
+            .background(DashboardTheme.bubble, in: RoundedRectangle(cornerRadius: 16))
             .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(GlycemicEventStyle.color(for: event).opacity(0.4)))
             Spacer(minLength: 24)
         }
@@ -230,7 +230,7 @@ struct DoseFollowUpRow: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16))
+            .background(DashboardTheme.bubble, in: RoundedRectangle(cornerRadius: 16))
             Spacer(minLength: 48)
         }
     }

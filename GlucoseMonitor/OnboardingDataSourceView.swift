@@ -77,12 +77,8 @@ struct OnboardingDataSourceView: View {
             SecureField("LibreLinkUp password", text: $vm.librePassword)
                 .textContentType(.password)
                 .fieldStyle()
-            Picker("Region", selection: $vm.libreRegion) {
-                ForEach(DataSourceSetupViewModel.libreRegions, id: \.locale) { region in
-                    Text(region.label).tag(region.locale)
-                }
-            }
-            .pickerStyle(.menu)
+            StyledPicker("Region", selection: $vm.libreRegion,
+                         options: DataSourceSetupViewModel.libreRegions.map { PickerOption(value: $0.locale, label: $0.label) })
         }
     }
 

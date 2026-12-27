@@ -65,13 +65,8 @@ struct TwinForecastView: View {
                 .disabled(index <= 0)
                 .accessibilityLabel("Older log")
 
-            Menu {
-                Picker("Log", selection: Binding(get: { index }, set: { select($0) })) {
-                    ForEach(anchors.indices.reversed(), id: \.self) { i in
-                        Text(TwinForecastText.title(anchors[i])).tag(i)
-                    }
-                }
-            } label: {
+            StyledPicker(title: "Log", selection: Binding(get: { index }, set: { select($0) }),
+                         options: anchors.indices.reversed().map { PickerOption(value: $0, label: TwinForecastText.title(anchors[$0])) }) { _ in
                 HStack {
                     Text(current.map(TwinForecastText.title) ?? "")
                         .lineLimit(1)
@@ -79,7 +74,7 @@ struct TwinForecastView: View {
                     Image(systemName: "chevron.up.chevron.down").font(.caption)
                 }
                 .padding(.horizontal, 10).frame(height: 36)
-                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
+                .background(DashboardTheme.bubble, in: RoundedRectangle(cornerRadius: 8))
             }
             .foregroundStyle(.primary)
 

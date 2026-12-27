@@ -122,7 +122,7 @@ struct NoteRemovalBubble: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16))
+            .background(DashboardTheme.bubble, in: RoundedRectangle(cornerRadius: 16))
             Spacer(minLength: 48)
         }
     }

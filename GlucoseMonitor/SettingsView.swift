@@ -38,6 +38,114 @@ private enum DataSourceKind: String, CaseIterable, Identifiable {
     }
 }
 
+// MARK: - Connection status and profile
+
+struct ConnectionStatus: Equatable {
+    enum Level { case good, warning, bad, unknown }
+    let text: String
+    let level: Level
+
+    var color: Color {
+        switch level {
+        case .good: return DashboardTheme.good
+        case .warning: return .orange
+        case .bad: return .red
+        case .unknown: return .gray
+        }
+    }
+
+    /// `answers`: whether the last request to the backend succeeded; nil while it is being checked.
+    static func backend(answers: Bool?) -> ConnectionStatus {
+        switch answers {
+        case true?: return ConnectionStatus(text: "Connected", level: .good)
+        case false?: return ConnectionStatus(text: "Not connected", level: .bad)
+        case nil: return ConnectionStatus(text: "Checking…", level: .unknown)
+        }
+    }
+
+    static func dataSource(stale: LibreStaleCause?, lastReading: Date?, now: Date) -> ConnectionStatus {
+        if stale == .credentialsRejected { return ConnectionStatus(text: "Sign-in rejected", level: .bad) }
+        if stale == .upstreamDown { return ConnectionStatus(text: "Not answering", level: .bad) }
+        guard let lastReading else { return ConnectionStatus(text: "No data", level: .unknown) }
+        let age = now.timeIntervalSince(lastReading)
+        let minutes = max(0, Int(age / 60))
+        return age <= GlucoseChartPoint.currentFor
+            ? ConnectionStatus(text: "Active (\(minutes)m ago)", level: .good)
+            : ConnectionStatus(text: "No data for \(minutes)m", level: .warning)
+    }
+}
+
+/// The profile picture: a photo kept on this phone only, per account, or the name's initials.
+enum ProfileAvatar {
+    static func initials(_ name: String) -> String {
+        let letters = name.split(whereSeparator: { " ._-@".contains($0) }).prefix(2).compactMap(\.first)
+        return letters.isEmpty ? "?" : String(letters).uppercased()
+    }
+
+    private static func file(_ name: String) -> URL? {
+        let safe = name.lowercased().filter { $0.isLetter || $0.isNumber }
+        guard !safe.isEmpty else { return nil }
+        return FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("avatar-\(safe).jpg")
+    }
+
+    static func load(_ name: String) -> UIImage? {
+        file(name).flatMap { UIImage(contentsOfFile: $0.path) }
+    }
+
+    static func save(_ image: UIImage, for name: String) {
+        guard let url = file(name) else { return }
+        let side: CGFloat = 256
+        let scale = side / max(1, min(image.size.width, image.size.height))
+        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+        let square = UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { _ in
+            image.draw(in: CGRect(origin: CGPoint(x: (side - size.width) / 2, y: (side - size.height) / 2), size: size))
+        }
+        try? square.jpegData(compressionQuality: 0.85)?.write(to: url, options: .atomic)
+    }
+
+    static func remove(_ name: String) {
+        if let url = file(name) { try? FileManager.default.removeItem(at: url) }
+    }
+}
+
+// MARK: - Time-of-day windows
+
+enum MealWindow: String, CaseIterable, Identifiable {
+    case breakfast, lunch, dinner, night
+    var id: String { rawValue }
+    var title: String { rawValue.capitalized }
+    var hours: String {
+        switch self {
+        case .breakfast: return "05:00 – 11:00"
+        case .lunch: return "11:00 – 16:00"
+        case .dinner: return "16:00 – 22:00"
+        case .night: return "22:00 – 05:00"
+        }
+    }
+
+    static func at(hour: Int) -> MealWindow {
+        switch hour {
+        case 5 ..< 11: return .breakfast
+        case 11 ..< 16: return .lunch
+        case 16 ..< 22: return .dinner
+        default: return .night
+        }
+    }
+}
+
+// MARK: - Look
+
+private struct SettingsHeader: View {
+    let title: String
+    var body: some View {
+        Text(title)
+            .font(.headline)
+            .foregroundStyle(.primary)
+            .textCase(nil)
+    }
+}
+
 // MARK: - Native-style row
 
 private struct SettingsIconRow: View {
@@ -45,6 +153,8 @@ private struct SettingsIconRow: View {
     let color: Color
     let title: String
     var value: String?
+    /// A coloured dot after the value: how the connection behind this row is doing.
+    var status: Color? = nil
 
     var body: some View {
         HStack(spacing: 12) {
@@ -53,12 +163,27 @@ private struct SettingsIconRow: View {
                 .foregroundStyle(.white)
                 .frame(width: 28, height: 28)
                 .background(color.gradient, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-            Text(title)
-            Spacer(minLength: 8)
-            if let value, !value.isEmpty {
-                Text(value)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+            if let status {
+                // A status is too long to sit beside the title, so it goes under it.
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                    if let value {
+                        Text(value)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Spacer(minLength: 8)
+                Circle().fill(status).frame(width: 9, height: 9)
+                    .accessibilityHidden(true)
+            } else {
+                Text(title)
+                Spacer(minLength: 8)
+                if let value, !value.isEmpty {
+                    Text(value)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
             }
         }
     }
@@ -90,11 +215,108 @@ struct SettingsView: View {
     /// holds the placeholder above, so Save stays off.
     @State private var settingsLoaded = false
     @State private var settingsLoadFailed = false
+    @AppStorage(AppTheme.key) private var appTheme = AppTheme.system.rawValue
+    @State private var backendAnswers: Bool?
+    @State private var accountName = ""
+    @State private var avatar: UIImage?
+    @State private var showAvatarPicker = false
+    @State private var mealWindow = MealWindow.at(hour: Calendar.current.component(.hour, from: Date()))
+
+    private func windowValues(_ window: MealWindow)
+        -> (isf: Binding<Double>, csf: Binding<Double?>, coefficient: Double?, sensitivity: Double?) {
+        switch window {
+        case .breakfast:
+            return (isfBreakfastBinding, csfBreakfastBinding, cobSettings.csfBreakfast, cobSettings.isfBreakfast)
+        case .lunch:
+            return (isfLunchBinding, csfLunchBinding, cobSettings.csfLunch, cobSettings.isfLunch)
+        case .dinner:
+            return (isfDinnerBinding, csfDinnerBinding, cobSettings.csfDinner, cobSettings.isfDinner)
+        case .night:
+            return (isfNightBinding, csfNightBinding, cobSettings.csfNight, cobSettings.isfNight)
+        }
+    }
+
+    private var profileRow: some View {
+        HStack(spacing: 12) {
+            Button { showAvatarPicker = true } label: {
+                Group {
+                    if let avatar {
+                        Image(uiImage: avatar).resizable().scaledToFill()
+                    } else {
+                        Text(ProfileAvatar.initials(accountName))
+                            .font(.headline)
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(Color.blue.gradient)
+                    }
+                }
+                .frame(width: 52, height: 52)
+                .clipShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .disabled(accountName.isEmpty)
+            .accessibilityLabel("Choose a profile photo")
+            VStack(alignment: .leading, spacing: 2) {
+                Text(accountName.isEmpty ? "Account" : accountName)
+                    .font(.headline)
+                Text("Signed in")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .contextMenu {
+            if avatar != nil {
+                Button(role: .destructive) {
+                    ProfileAvatar.remove(accountName)
+                    loadProfile()
+                } label: {
+                    Label("Remove photo", systemImage: "trash")
+                }
+            }
+        }
+    }
+
+    private func loadProfile() {
+        accountName = GlucoseMonitorAPI.storedAppUsername()
+        avatar = ProfileAvatar.load(accountName)
+    }
+
+    /// A read-only request; its answer only sets the status dot, never the fields being edited.
+    private func checkBackend() async {
+        guard appState.isAuthenticated else {
+            backendAnswers = nil
+            return
+        }
+        do {
+            _ = try await BackendAPI.fetchCOBSettings()
+            backendAnswers = true
+        } catch {
+            if !Task.isCancelled { backendAnswers = false }
+        }
+    }
+
+    @ViewBuilder
+    private func windowRows(_ window: MealWindow) -> some View {
+        let (isf, csf, coefficient, sensitivity) = windowValues(window)
+        let carbRatio = ratioDisplay(csf: coefficient, windowIsf: sensitivity)
+        SettingsNumericRow(label: "ISF", subtitle: "mmol/L per unit", placeholder: "2.5", value: isf, fractionDigits: 1...2)
+        SettingsOptionalNumericRow(label: "Carb coefficient", subtitle: "mmol/L per 10 g", placeholder: "Not set",
+                                   value: csf, fractionDigits: 1...2)
+        SettingsReadOnlyRow(label: "Carb ratio", subtitle: "grams per unit", text: carbRatio.text,
+                            warning: carbRatio.outsideEnvelope)
+    }
 
     var body: some View {
         NavigationStack {
             ScrollViewReader { proxy in
                 Form {
+                    if appState.isAuthenticated {
+                        Section {
+                            profileRow
+                        }
+                        .listRowBackground(DashboardTheme.card)
+                    }
+
                     Section {
                         NavigationLink {
                             BackendSettingsDetailView(onChange: refreshSummaries)
@@ -104,32 +326,44 @@ struct SettingsView: View {
                                 icon: "server.rack",
                                 color: .blue,
                                 title: "Backend",
-                                value: backendSummary
+                                value: "\(backendSummary) · \(ConnectionStatus.backend(answers: backendAnswers).text)",
+                                status: ConnectionStatus.backend(answers: backendAnswers).color
                             )
                         }
                         .id(Self.topId)
-                    }
 
-                    Section {
                         NavigationLink {
                             DataSourceSettingsDetailView(onChange: refreshSummaries)
                                 .reservesTabBarSpace()
                         } label: {
-                            SettingsIconRow(
-                                icon: "waveform.path.ecg",
-                                color: .red,
-                                title: "Data Source",
-                                value: dataSourceSummary
-                            )
+                            // Ticks so that "1m ago" stays true while the screen is open.
+                            TimelineView(.periodic(from: .now, by: 30)) { context in
+                                let state = ConnectionStatus.dataSource(stale: appState.libreStaleCause,
+                                                                        lastReading: appState.currentReading?.timestamp,
+                                                                        now: context.date)
+                                SettingsIconRow(icon: "waveform.path.ecg", color: .red, title: "Data Source",
+                                                value: "\(dataSourceSummary) · \(state.text)", status: state.color)
+                            }
                         }
+                    } header: {
+                        SettingsHeader(title: "Connections")
                     }
+                    .listRowBackground(DashboardTheme.card)
+
+                    Section {
+                        Picker("Theme", selection: $appTheme) {
+                            ForEach(AppTheme.allCases) { Text($0.title).tag($0.rawValue) }
+                        }
+                        .pickerStyle(.segmented)
+                    } header: {
+                        SettingsHeader(title: "Appearance")
+                    }
+                    .listRowBackground(DashboardTheme.card)
 
                     if appState.isAuthenticated {
-                        Section("User Settings") {
-                            Picker("Glucose Units", selection: $glucoseUnit) {
-                                Text("mmol/L").tag("mmol/L")
-                                Text("mg/dL").tag("mg/dL")
-                            }
+                        Section {
+                            StyledPicker("Glucose Units", selection: $glucoseUnit,
+                                         options: ["mmol/L", "mg/dL"].map { PickerOption(value: $0, label: $0) })
                             .onChange(of: glucoseUnit) { newValue in
                                 GlucoseMonitorAPI.sharedDefaults().set(
                                     newValue,
@@ -180,99 +414,27 @@ struct SettingsView: View {
                                     value: insulinSummary
                                 )
                             }
+                        } header: {
+                            SettingsHeader(title: "Health Metrics")
                         }
+                        .listRowBackground(DashboardTheme.card)
 
-                        Section("Breakfast · 05:00 – 11:00") {
-                            SettingsNumericRow(
-                                label: "ISF",
-                                subtitle: "mmol/L per unit",
-                                placeholder: "2.5",
-                                value: isfBreakfastBinding,
-                                fractionDigits: 1...2
-                            )
-                            SettingsOptionalNumericRow(
-                                label: "Carb coefficient",
-                                subtitle: "mmol/L per 10 g",
-                                placeholder: "Not set",
-                                value: csfBreakfastBinding,
-                                fractionDigits: 1...2
-                            )
-                            SettingsReadOnlyRow(
-                                label: "Carb ratio",
-                                subtitle: "grams per unit",
-                                text: ratioDisplay(csf: cobSettings.csfBreakfast, windowIsf: cobSettings.isfBreakfast).text,
-                                warning: ratioDisplay(csf: cobSettings.csfBreakfast, windowIsf: cobSettings.isfBreakfast).outsideEnvelope
-                            )
+                        Section {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Picker("Time of day", selection: $mealWindow) {
+                                    ForEach(MealWindow.allCases) { Text($0.title).tag($0) }
+                                }
+                                .pickerStyle(.segmented)
+                                Text("\(mealWindow.title) (\(mealWindow.hours))")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                            windowRows(mealWindow)
+                                .id(mealWindow)
+                        } header: {
+                            SettingsHeader(title: "Time-Based Insulin & Carbs")
                         }
-
-                        Section("Lunch · 11:00 – 16:00") {
-                            SettingsNumericRow(
-                                label: "ISF",
-                                subtitle: "mmol/L per unit",
-                                placeholder: "2.5",
-                                value: isfLunchBinding,
-                                fractionDigits: 1...2
-                            )
-                            SettingsOptionalNumericRow(
-                                label: "Carb coefficient",
-                                subtitle: "mmol/L per 10 g",
-                                placeholder: "Not set",
-                                value: csfLunchBinding,
-                                fractionDigits: 1...2
-                            )
-                            SettingsReadOnlyRow(
-                                label: "Carb ratio",
-                                subtitle: "grams per unit",
-                                text: ratioDisplay(csf: cobSettings.csfLunch, windowIsf: cobSettings.isfLunch).text,
-                                warning: ratioDisplay(csf: cobSettings.csfLunch, windowIsf: cobSettings.isfLunch).outsideEnvelope
-                            )
-                        }
-
-                        Section("Dinner · 16:00 – 22:00") {
-                            SettingsNumericRow(
-                                label: "ISF",
-                                subtitle: "mmol/L per unit",
-                                placeholder: "2.5",
-                                value: isfDinnerBinding,
-                                fractionDigits: 1...2
-                            )
-                            SettingsOptionalNumericRow(
-                                label: "Carb coefficient",
-                                subtitle: "mmol/L per 10 g",
-                                placeholder: "Not set",
-                                value: csfDinnerBinding,
-                                fractionDigits: 1...2
-                            )
-                            SettingsReadOnlyRow(
-                                label: "Carb ratio",
-                                subtitle: "grams per unit",
-                                text: ratioDisplay(csf: cobSettings.csfDinner, windowIsf: cobSettings.isfDinner).text,
-                                warning: ratioDisplay(csf: cobSettings.csfDinner, windowIsf: cobSettings.isfDinner).outsideEnvelope
-                            )
-                        }
-
-                        Section("Night · 22:00 – 05:00") {
-                            SettingsNumericRow(
-                                label: "ISF",
-                                subtitle: "mmol/L per unit",
-                                placeholder: "2.5",
-                                value: isfNightBinding,
-                                fractionDigits: 1...2
-                            )
-                            SettingsOptionalNumericRow(
-                                label: "Carb coefficient",
-                                subtitle: "mmol/L per 10 g",
-                                placeholder: "Not set",
-                                value: csfNightBinding,
-                                fractionDigits: 1...2
-                            )
-                            SettingsReadOnlyRow(
-                                label: "Carb ratio",
-                                subtitle: "grams per unit",
-                                text: ratioDisplay(csf: cobSettings.csfNight, windowIsf: cobSettings.isfNight).text,
-                                warning: ratioDisplay(csf: cobSettings.csfNight, windowIsf: cobSettings.isfNight).outsideEnvelope
-                            )
-                        }
+                        .listRowBackground(DashboardTheme.card)
 
                         Section {
                             Button {
@@ -282,6 +444,7 @@ struct SettingsView: View {
                             }
                             .buttonStyle(.borderedProminent)
                             .controlSize(.large)
+                            .tint(.blue)
                             .listRowBackground(Color.clear)
                             .listRowInsets(EdgeInsets())
                             .disabled(!CalculationSettingsSaveRule.canSave(
@@ -298,9 +461,11 @@ struct SettingsView: View {
                                 Text(CalculationSettingsSaveRule.loadFailedMessage)
                                     .font(.footnote)
                                     .foregroundStyle(.red)
+                                    .listRowBackground(DashboardTheme.card)
                                 Button("Retry") {
                                     Task { await loadCalculationSettings() }
                                 }
+                                .listRowBackground(DashboardTheme.card)
                             }
 
                             Button(role: .destructive) {
@@ -309,17 +474,31 @@ struct SettingsView: View {
                                 Text("Sign Out").frame(maxWidth: .infinity)
                             }
                             .buttonStyle(.bordered)
+                            .tint(.red)
                             .controlSize(.large)
                             .listRowBackground(Color.clear)
                             .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 0, trailing: 0))
                         }
                     }
                 }
+                .dashboardList()
                 .dismissKeyboardOnInteraction()
                 .reservesTabBarSpace()
                 .navigationTitle("Settings")
                 .navigationBarTitleDisplayMode(.large)
-                .onAppear(perform: refreshSummaries)
+                .onAppear {
+                    refreshSummaries()
+                    loadProfile()
+                }
+                .task { await checkBackend() }
+                .onChange(of: scrollTopTick) { _ in Task { await checkBackend() } }
+                .fullScreenCover(isPresented: $showAvatarPicker) {
+                    CameraPickerView(isPresented: $showAvatarPicker, sourceType: .photoLibrary) { image in
+                        ProfileAvatar.save(image, for: accountName)
+                        loadProfile()
+                    }
+                    .ignoresSafeArea()
+                }
                 .refreshable {
                     if appState.isAuthenticated {
                         await loadCalculationSettings()
@@ -548,11 +727,8 @@ private struct BackendSettingsDetailView: View {
     var body: some View {
         Form {
             Section {
-                Picker("Server", selection: $backendPreset) {
-                    ForEach(BackendPreset.allCases) { preset in
-                        Text(preset.title).tag(preset)
-                    }
-                }
+                StyledPicker("Server", selection: $backendPreset,
+                             options: BackendPreset.allCases.map { PickerOption(value: $0, label: $0.title) })
                 .onChange(of: backendPreset) { newValue in
                     GlucoseMonitorAPI.storeBackendBaseURL(newValue.url)
                     WatchSessionBridge.shared.syncSettings()
@@ -589,6 +765,7 @@ private struct BackendSettingsDetailView: View {
                         .multilineTextAlignment(.trailing)
                 }
             }
+            .listRowBackground(DashboardTheme.card)
 
             Section("Account") {
                 TextField("Username", text: $username)
@@ -612,8 +789,10 @@ private struct BackendSettingsDetailView: View {
                         .foregroundStyle(signInStatus.hasPrefix("OK") ? .green : .red)
                 }
             }
+            .listRowBackground(DashboardTheme.card)
         }
         .dismissKeyboardOnInteraction()
+        .dashboardList()
         .navigationTitle("Backend")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: loadStoredValues)
@@ -703,11 +882,8 @@ private struct DataSourceSettingsDetailView: View {
     var body: some View {
         Form {
             Section {
-                Picker("Source", selection: $dataSource) {
-                    ForEach(DataSourceKind.allCases) { kind in
-                        Text(kind.title).tag(kind)
-                    }
-                }
+                StyledPicker("Source", selection: $dataSource,
+                             options: DataSourceKind.allCases.map { PickerOption(value: $0, label: $0.title) })
                 .onChange(of: dataSource) { newValue in
                     appState.dataSource = newValue.rawValue
                     GlucoseMonitorAPI.sharedDefaults().set(
@@ -717,6 +893,7 @@ private struct DataSourceSettingsDetailView: View {
                     onChange()
                 }
             }
+            .listRowBackground(DashboardTheme.card)
 
             if dataSource == .libre {
                 Section("LibreLinkUp") {
@@ -733,11 +910,8 @@ private struct DataSourceSettingsDetailView: View {
                         .autocorrectionDisabled()
                     SecureField("Password", text: $librePassword)
                         .textContentType(.password)
-                    Picker("Region", selection: $libreRegion) {
-                        ForEach(Self.libreRegions, id: \.locale) { region in
-                            Text(region.label).tag(region.locale)
-                        }
-                    }
+                    StyledPicker("Region", selection: $libreRegion,
+                                 options: Self.libreRegions.map { PickerOption(value: $0.locale, label: $0.label) })
                     .onChange(of: libreRegion) { newValue in
                         GlucoseMonitorAPI.sharedDefaults().set(
                             newValue,
@@ -756,6 +930,7 @@ private struct DataSourceSettingsDetailView: View {
                             .foregroundStyle(libreStatus.hasPrefix("OK") ? .green : .red)
                     }
                 }
+                .listRowBackground(DashboardTheme.card)
             }
 
             if dataSource == .nightscout {
@@ -778,9 +953,11 @@ private struct DataSourceSettingsDetailView: View {
                             .foregroundStyle(nightscoutStatus.hasPrefix("OK") ? .green : .red)
                     }
                 }
+                .listRowBackground(DashboardTheme.card)
             }
         }
         .dismissKeyboardOnInteraction()
+        .dashboardList()
         .navigationTitle("Data Source")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: loadStoredValues)
@@ -867,18 +1044,13 @@ private struct InsulinPreferencesDetailView: View {
                             .foregroundStyle(.secondary)
                     }
                 } else {
-                    Picker("Rapid Insulin", selection: $selectedRapid) {
-                        ForEach(rapidCatalog) { entry in
-                            Text(entry.displayName).tag(entry.code)
-                        }
-                    }
-                    Picker("Long-Acting Insulin", selection: $selectedLongActing) {
-                        ForEach(longActingCatalog) { entry in
-                            Text(entry.displayName).tag(entry.code)
-                        }
-                    }
+                    StyledPicker("Rapid Insulin", selection: $selectedRapid,
+                                 options: rapidCatalog.map { PickerOption(value: $0.code, label: $0.displayName) })
+                    StyledPicker("Long-Acting Insulin", selection: $selectedLongActing,
+                                 options: longActingCatalog.map { PickerOption(value: $0.code, label: $0.displayName) })
                 }
             }
+            .listRowBackground(DashboardTheme.card)
 
             Section {
                 Button("Save") {
@@ -892,7 +1064,9 @@ private struct InsulinPreferencesDetailView: View {
                         .foregroundStyle(insulinStatus.hasPrefix("OK") ? .green : .red)
                 }
             }
+            .listRowBackground(DashboardTheme.card)
         }
+        .dashboardList()
         .navigationTitle("Insulin Preferences")
         .navigationBarTitleDisplayMode(.inline)
         .task { await loadInsulinCatalog() }
