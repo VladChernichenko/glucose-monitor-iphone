@@ -8,6 +8,15 @@ struct GlucoseChartPoint: Identifiable, Equatable {
     let time: Date
     let mmol: Double
     var id: String { String(format: "%.3f_%.2f", time.timeIntervalSince1970, mmol) }
+
+    /// A reading older than this no longer says what the glucose is now.
+    static let currentFor: TimeInterval = 15 * 60
+
+    /// The "now" dot: the current value at this moment, or nil when the last reading is too old.
+    static func now(_ now: Date, current: Double?, lastReading: GlucoseChartPoint?) -> GlucoseChartPoint? {
+        guard let lastReading, now.timeIntervalSince(lastReading.time) <= currentFor else { return nil }
+        return GlucoseChartPoint(time: now, mmol: current ?? lastReading.mmol)
+    }
 }
 
 struct PredictionChartPoint: Identifiable, Equatable {
@@ -335,6 +344,16 @@ struct GlucoseHistoryChart: View {
             RuleMark(x: .value("Now", Date()))
                 .foregroundStyle(Color.primary.opacity(0.75))
                 .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+
+            // The current value on that line: a dot with a ring so it stands out on both themes.
+            if let p = GlucoseChartPoint.now(Date(), current: currentGlucose, lastReading: displayHistory.last) {
+                PointMark(x: .value("Time", p.time), y: .value("mmol/L", p.mmol))
+                    .symbolSize(170)
+                    .foregroundStyle(Color.primary)
+                PointMark(x: .value("Time", p.time), y: .value("mmol/L", p.mmol))
+                    .symbolSize(80)
+                    .foregroundStyle(Color.blue)
+            }
         }
     }
 }

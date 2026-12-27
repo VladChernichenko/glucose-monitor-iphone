@@ -129,3 +129,22 @@ final class ForecastAnchoringTests: XCTestCase {
         XCTAssertEqual(series[1].time.timeIntervalSince(series[0].time), step, accuracy: 0.001)
     }
 }
+
+final class NowPointTests: XCTestCase {
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    private func reading(minutesAgo: Double) -> GlucoseChartPoint {
+        GlucoseChartPoint(time: now.addingTimeInterval(-minutesAgo * 60), mmol: 6.0)
+    }
+
+    func testDotSitsAtNowWithTheCurrentValue() {
+        let p = GlucoseChartPoint.now(now, current: 6.4, lastReading: reading(minutesAgo: 2))
+        XCTAssertEqual(p, GlucoseChartPoint(time: now, mmol: 6.4))
+        XCTAssertEqual(GlucoseChartPoint.now(now, current: nil, lastReading: reading(minutesAgo: 2))?.mmol, 6.0)
+    }
+
+    func testNoDotWhenTheLastReadingIsOldOrMissing() {
+        XCTAssertNil(GlucoseChartPoint.now(now, current: 6.4, lastReading: reading(minutesAgo: 16)))
+        XCTAssertNil(GlucoseChartPoint.now(now, current: 6.4, lastReading: nil))
+    }
+}
