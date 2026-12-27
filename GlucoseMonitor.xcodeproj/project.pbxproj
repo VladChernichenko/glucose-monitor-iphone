@@ -32,7 +32,6 @@
 		700000000000000000000017 /* ClientVersion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60000000000000000000000E /* ClientVersion.swift */; };
 		700000000000000000000018 /* LockScreenWidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000011 /* LockScreenWidgetSnapshot.swift */; };
 		700000000000000000000024 /* SceneKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 600000000000000000000024 /* SceneKit.framework */; };
-		700000000000000000000031 /* best.mlpackage in Resources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000031 /* best.mlpackage */; };
 		700000000000000000000040 /* TestHelpers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000041 /* TestHelpers.swift */; };
 		700000000000000000000041 /* AppStateBugTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000042 /* AppStateBugTests.swift */; };
 		700000000000000000000042 /* BackendAPIBugTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000043 /* BackendAPIBugTests.swift */; };
@@ -244,7 +243,6 @@
 		600000000000000000000015 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		600000000000000000000016 /* GlucoseMonitorWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = GlucoseMonitorWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		600000000000000000000024 /* SceneKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SceneKit.framework; path = System/Library/Frameworks/SceneKit.framework; sourceTree = SDKROOT; };
-		600000000000000000000031 /* best.mlpackage */ = {isa = PBXFileReference; lastKnownFileType = wrapper.mlpackage; path = best.mlpackage; sourceTree = "<group>"; };
 		600000000000000000000040 /* GlucoseMonitorTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = GlucoseMonitorTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		600000000000000000000041 /* TestHelpers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestHelpers.swift; sourceTree = "<group>"; };
 		600000000000000000000042 /* AppStateBugTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStateBugTests.swift; sourceTree = "<group>"; };
@@ -450,7 +448,6 @@
 				600000000000000000000060 /* OnboardingViewModels.swift */,
 				600000000000000000000061 /* OnboardingRegisterView.swift */,
 				600000000000000000000062 /* OnboardingDataSourceView.swift */,
-				600000000000000000000031 /* best.mlpackage */,
 				600000000000000000000006 /* Assets.xcassets */,
 			);
 			path = GlucoseMonitor;
@@ -747,7 +744,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				700000000000000000000007 /* Assets.xcassets in Resources */,
-				700000000000000000000031 /* best.mlpackage in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
