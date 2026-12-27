@@ -1123,8 +1123,11 @@ struct DashboardView: View {
         // No forecast to draw: the history takes the full width.
         let window = hidden ? base.historyOnly : base
         return VStack(alignment: .leading, spacing: 8) {
-            Text(hidden ? "Glucose (2h)" : is8h ? "Forecast (4h / 8h)" : "Forecast (4h)")
-                .font(.headline)
+            // The history alone needs no title.
+            if !hidden {
+                Text(is8h ? "Forecast (4h / 8h)" : "Forecast (4h)")
+                    .font(.headline)
+            }
             if let rise = appState.calculations?.lateProteinRise, !hidden {
                 lateProteinRiseBanner(rise)
             }
