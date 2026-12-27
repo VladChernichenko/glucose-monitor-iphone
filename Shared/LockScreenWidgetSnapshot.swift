@@ -26,6 +26,8 @@ public struct LockScreenWidgetSnapshot: Codable, Sendable {
     public var chartPoints: [ChartPoint]
     /// True when the app knows the data is stale (LibreLinkUp unavailable). Nil in older snapshots.
     public var dataStale: Bool?
+    /// The reading's status as the dashboard badge names it ("normal", "low", ...). Nil when unknown.
+    public var status: String?
 
     public struct ChartPoint: Codable, Sendable {
         public var time: Date
@@ -46,7 +48,8 @@ public struct LockScreenWidgetSnapshot: Codable, Sendable {
         iobUnits: Double?,
         twoHourPredictionMmol: Double? = nil,
         chartPoints: [ChartPoint],
-        dataStale: Bool? = nil
+        dataStale: Bool? = nil,
+        status: String? = nil
     ) {
         self.savedAt = savedAt
         self.glucoseValue = glucoseValue
@@ -58,6 +61,7 @@ public struct LockScreenWidgetSnapshot: Codable, Sendable {
         self.twoHourPredictionMmol = twoHourPredictionMmol
         self.chartPoints = chartPoints
         self.dataStale = dataStale
+        self.status = status
     }
 
     /// Whether the reading must not be shown as current at `date`: flagged stale by the app, or too old.
@@ -129,7 +133,8 @@ public struct LockScreenWidgetSnapshot: Codable, Sendable {
             cobGrams: 0,
             iobUnits: 0.14,
             twoHourPredictionMmol: 6.2,
-            chartPoints: pts
+            chartPoints: pts,
+            status: "normal"
         )
     }
 }

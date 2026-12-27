@@ -70,48 +70,73 @@ private struct GlanceView: View {
 
     private var p: GlancePresentation { presentation }
 
-    private var valueColor: Color {
-        switch p.rangeColor {
-        case .urgent: return .red
-        case .low, .high: return .yellow
-        case .inRange: return .green
-        case .none: return .secondary
+    private var badge: (label: String, color: Color)? {
+        switch p.status {
+        case "critical": return ("Critical", .red)
+        case "low": return ("Low", .orange)
+        case "high": return ("High", Color(red: 0.95, green: 0.65, blue: 0.1))
+        case "normal": return ("Normal", .green)
+        default: return nil
         }
     }
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 8) {
-                VStack(spacing: 2) {
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text(p.valueText)
-                            .font(.system(size: 44, weight: .bold, design: .rounded))
-                            .minimumScaleFactor(0.7)
-                            .lineLimit(1)
-                        Text(p.arrow)
-                            .font(.title2)
-                    }
-                    .foregroundStyle(valueColor)
+            VStack(spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    Text(p.valueText)
+                        .font(.system(size: 40, weight: .bold, design: .rounded))
+                        .foregroundStyle(p.isStale ? Color.secondary : Color.white)
+                        .layoutPriority(1)
+                    Text(p.unitLabel)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
 
-                    HStack(spacing: 3) {
-                        Text(p.unitLabel)
-                        if let at = p.readingAt {
-                            Text("·")
-                            Text(at, style: .relative)
-                        }
+                HStack(spacing: 5) {
+                    if let badge {
+                        Text("\u{25CF} \(badge.label)")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(badge.color)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(badge.color.opacity(0.18), in: Capsule())
                     }
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    if !p.isStale, let trend = p.trendText {
+                        Text(trend)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.cyan)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+
+                if let at = p.readingAt {
+                    (Text("\u{2022} ") + Text(at, style: .relative) + Text(" ago"))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
+                if p.history.count >= 2 {
+                    GlanceChart(history: p.history, forecastMmol: p.forecastMmol)
+                        .frame(height: 48)
                 }
 
                 if let prediction = p.predictionText {
-                    HStack(spacing: 4) {
-                        Text("2h")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                        Text(prediction)
-                            .font(.system(size: 20, weight: .semibold, design: .rounded))
-                    }
+                    Text("In 2h: \(prediction)")
+                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
+                HStack(spacing: 5) {
+                    TileView(title: "COB", amount: p.cobText, icon: "fork.knife", color: .orange)
+                    TileView(title: "IOB", amount: p.iobText, icon: "syringe.fill",
+                             color: Color(red: 0.25, green: 0.6, blue: 1))
                 }
 
                 if let stale = p.stale {
@@ -139,6 +164,34 @@ private struct GlanceView: View {
             }
             .padding(.horizontal, 4)
         }
+        .background(Color(red: 0.098, green: 0.129, blue: 0.188).ignoresSafeArea())
+    }
+}
+
+/// The home widget's COB / IOB tile.
+private struct TileView: View {
+    let title: String
+    let amount: String
+    let icon: String
+    let color: Color
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: icon).font(.system(size: 11, weight: .semibold)).foregroundStyle(color)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title).font(.system(size: 9)).foregroundStyle(.secondary)
+                Text(amount).font(.system(size: 13, weight: .bold))
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 4)
+        .frame(maxWidth: .infinity)
+        .background(color.opacity(0.14), in: RoundedRectangle(cornerRadius: 9))
+        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(color.opacity(0.55), lineWidth: 1))
+        .accessibilityElement(children: .combine)
     }
 }
 

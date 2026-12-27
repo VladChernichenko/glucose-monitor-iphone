@@ -45,6 +45,8 @@ enum SiriLiveReading {
         merged.glucoseValue = GlucoseUnit.fromMmol(reading.mmol, displayUnit: snapshot.glucoseUnit)
         merged.deltaValue = reading.deltaMmol.map { GlucoseUnit.fromMmol($0, displayUnit: snapshot.glucoseUnit) }
         merged.trendArrow = reading.trendArrow
+        // The stored status belongs to the previous value; this reading brings none.
+        merged.status = nil
         // IOB, COB and the forecast were computed when the app last refreshed. If that was long before this
         // reading, showing them beside it would present old numbers as current, so drop them (the app
         // recomputes them on its next refresh). The chart is just history and stays.
