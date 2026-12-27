@@ -762,3 +762,73 @@ private struct TrianglePointer: Shape {
         return p
     }
 }
+
+// MARK: - Glucometer reading
+
+/// The current reading typed from a glucometer, for when the sensor is silent.
+enum GlucometerEntry {
+    /// The typed value in mmol/L, or nil when it is not a plausible reading (1–25 mmol/L).
+    static func mmol(from text: String, unit: String) -> Double? {
+        let cleaned = text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
+        guard let typed = Double(cleaned) else { return nil }
+        let value = unit == "mg/dL" ? GlucoseUnit.mgdlToMmol(typed) : typed
+        let rounded = (value * 10).rounded() / 10
+        return (1...25).contains(rounded) ? rounded : nil
+    }
+
+    static func note(mmol: Double, at date: Date) -> BackendAPI.NoteInput {
+        BackendAPI.NoteInput(timestamp: BackendAPI.formatNoteTimestampForRequest(date), carbs: 0, insulin: 0,
+                             meal: "Other", comment: "Glucometer", glucoseValue: mmol,
+                             absorptionMode: nil, nutritionProfile: nil)
+    }
+}
+
+struct GlucometerSheet: View {
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+    @State private var isSaving = false
+    @State private var failed = false
+    @FocusState private var focused: Bool
+
+    private var unit: String { GlucoseMonitorAPI.sharedDefaults().string(forKey: "glucoseUnit") ?? "mmol/L" }
+    private var reading: Double? { GlucometerEntry.mmol(from: text, unit: unit) }
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Text("Glucometer reading").font(.headline)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                TextField("0", text: $text)
+                    .keyboardType(.decimalPad)
+                    .focused($focused)
+                    .font(.system(size: 40, weight: .semibold, design: .rounded))
+                    .multilineTextAlignment(.trailing)
+                    .frame(width: 120)
+                Text(unit).foregroundStyle(.secondary)
+            }
+            if failed {
+                Text("Could not save. Try again.").font(.footnote).foregroundStyle(.red)
+            }
+            HStack(spacing: 12) {
+                Button("Cancel") { dismiss() }.buttonStyle(.bordered)
+                Button("Save") {
+                    guard let value = reading else { return }
+                    isSaving = true
+                    Task {
+                        let saved = await appState.createNote(GlucometerEntry.note(mmol: value, at: Date()))
+                        isSaving = false
+                        if saved { dismiss() } else { failed = true }
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(reading == nil || isSaving)
+            }
+        }
+        .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(DashboardTheme.background.ignoresSafeArea())
+        .tint(DashboardTheme.line)
+        .presentationDetents([.height(230)])
+        .onAppear { focused = true }
+    }
+}
