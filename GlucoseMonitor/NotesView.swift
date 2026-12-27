@@ -69,68 +69,6 @@ private struct NoteIntStepSliderRow: View {
     }
 }
 
-private struct NoteDoubleStepSliderRow: View {
-    let title: String
-    let unit: String
-    @Binding var value: Double
-    let range: ClosedRange<Double>
-    let step: Double
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text(title).font(.caption).foregroundStyle(.secondary)
-                Spacer()
-                Text(String(format: "%.1f %@", value, unit))
-                    .font(.subheadline.monospacedDigit().weight(.medium))
-            }
-            Slider(
-                value: Binding(
-                    get: { value },
-                    set: { raw in
-                        let stepped = (raw / step).rounded() * step
-                        value = min(range.upperBound, max(range.lowerBound, stepped))
-                    }
-                ),
-                in: range,
-                step: step
-            )
-        }
-        .padding(.vertical, 6)
-    }
-}
-
-/// Glucose at note time; `0` means not set (shown as em dash).
-private struct NoteGlucoseSliderRow: View {
-    @Binding var mmol: Double
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("Glucose (mmol/L)").font(.caption).foregroundStyle(.secondary)
-                Spacer()
-                Text(mmol > 0 ? String(format: "%.1f", mmol) : "-")
-                    .font(.subheadline.monospacedDigit().weight(.medium))
-            }
-            Slider(
-                value: Binding(
-                    get: { mmol },
-                    set: { raw in
-                        if raw < 0.5 {
-                            mmol = 0
-                        } else {
-                            mmol = (min(25.0, max(1.0, raw)) * 10).rounded() / 10
-                        }
-                    }
-                ),
-                in: 0...25,
-                step: 0.1
-            )
-        }
-        .padding(.vertical, 6)
-    }
-}
-
 // MARK: - Edit note
 
 struct EditNoteSheet: View {
@@ -146,8 +84,6 @@ struct EditNoteSheet: View {
     @State private var protein: Int         // steps of 5 g
     @State private var fat: Int             // steps of 5 g
     @State private var fiber: Int           // steps of 1 g
-    @State private var insulin: Double      // steps of 0.5 u (iOS-3 fix)
-    @State private var glucoseWheelValue: Double
     @State private var activityKind: BackendAPI.ActivityKind
     @State private var activityIntensity: BackendAPI.ActivityIntensityLevel
     @State private var durationMin: Int
@@ -177,18 +113,13 @@ struct EditNoteSheet: View {
         }
         // iOS-3 fix: snap to 5g steps instead of 10g (35g -> 35, not 40g)
         let roundedCarbs = min(100, max(0, Int((note.carbs / 5).rounded()) * 5))
-        // iOS-3 fix: snap to 0.5u steps instead of 1u (2.7u -> 2.5, not 3u)
-        let roundedInsulin = min(10.0, max(0.0, (note.insulin * 2).rounded() / 2))
         _carbs = State(initialValue: roundedCarbs)
         // Populate protein/fat/fiber from the stored nutrition profile (snap to the same step
-        // sizes as the sliders below, like carbs/insulin above).
+        // sizes as the sliders below, like carbs above).
         let macros = BackendAPI.initialMacroValues(from: note)
         _protein = State(initialValue: macros.protein)
         _fat = State(initialValue: macros.fat)
         _fiber = State(initialValue: macros.fiber)
-        _insulin = State(initialValue: roundedInsulin)
-        let snapped = note.glucoseValue.map { (($0 * 10).rounded() / 10) } ?? 0.0
-        _glucoseWheelValue = State(initialValue: snapped)
         let kind = note.activityType.flatMap { BackendAPI.ActivityKind(rawValue: $0) } ?? .walking
         let intensity = note.intensity.flatMap { BackendAPI.ActivityIntensityLevel(rawValue: $0) } ?? .moderate
         _activityKind = State(initialValue: kind)
@@ -267,22 +198,6 @@ struct EditNoteSheet: View {
                     .listRowInsets(EdgeInsets())
             }
         }
-        Section("Insulin") {
-            NoteDoubleStepSliderRow(
-                title: "Units (u)", unit: "u",
-                value: $insulin, range: 0...10, step: 0.5
-            )
-            if let site = InjectionZone.label(for: note.siteZone) {
-                LabeledContent("Injection site", value: site)
-            }
-        }
-        Section("Time") {
-            DatePicker("Date & time", selection: $noteDate, in: ...Date(), displayedComponents: [.date, .hourAndMinute])
-        }
-        Section("Meal") {
-            StyledPicker("Type", selection: $meal,
-                         options: MealTypeDefaults.options(including: meal).map { PickerOption(value: $0, label: $0) })
-        }
         Section("Amounts") {
             NoteIntStepSliderRow(
                 title: "Carbs (g)", unit: "g",
@@ -300,9 +215,6 @@ struct EditNoteSheet: View {
                 title: "Fiber (g)", unit: "g",
                 value: $fiber, range: 0...50, step: 1
             )
-        }
-        Section("Glucose") {
-            NoteGlucoseSliderRow(mmol: $glucoseWheelValue)
         }
     }
 
@@ -359,19 +271,18 @@ struct EditNoteSheet: View {
                     durationMin: durationMin
                 )
             } else {
-                let glucoseVal: Double? = glucoseWheelValue > 0 ? glucoseWheelValue : nil
                 let macroProfile: String? = (protein > 0 || fat > 0 || fiber > 0)
                     ? BackendAPI.macroNutritionProfileJson(
                         carbs: Double(carbs), protein: Double(protein),
                         fat: Double(fat), fiber: Double(fiber))
                     : nil
                 body = BackendAPI.UpdateNoteBody(
-                    timestamp: ts,
+                    timestamp: nil,   // nil keeps the logged time
                     carbs: Double(carbs),
-                    insulin: insulin,          // iOS-3 fix: already Double (0.5u steps)
+                    insulin: nil,   // nil keeps the logged dose
                     meal: meal,
                     comment: nil,   // set below from the description field
-                    glucoseValue: glucoseVal,
+                    glucoseValue: nil,  // nil keeps the stored reading
                     nutritionProfile: macroProfile
                 )
                 body.comment = descriptionText.trimmingCharacters(in: .whitespacesAndNewlines)
