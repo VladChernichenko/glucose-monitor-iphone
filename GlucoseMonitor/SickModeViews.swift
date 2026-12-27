@@ -232,54 +232,52 @@ struct SickSeverityPicker: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Group {
-                    Section("How sick are you?") {
-                        ForEach(SickModeText.pickerLevels, id: \.self) { level in
-                            Button {
-                                severity = level
-                            } label: {
-                                HStack(alignment: .top) {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(SickModeText.name(level).capitalized).font(.subheadline.bold())
-                                        Text(SickModeText.symptoms(level)).font(.caption).foregroundStyle(.secondary)
-                                    }
-                                    Spacer()
-                                    if level == severity { Image(systemName: "checkmark").foregroundStyle(.tint) }
-                                }
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    if mode == .start {
-                        Section("Since when?") {
-                            Picker("Since when?", selection: $since) {
-                                ForEach([SickSince.now, .thisMorning, .yesterday], id: \.self) {
-                                    Text(SickModeText.sinceTitle($0)).tag($0)
-                                }
-                            }
-                            .pickerStyle(.segmented)
-                        }
-                    }
+        VStack(spacing: 14) {
+            Text(mode == .start ? "How sick are you?" : "Change level").font(.headline)
+            VStack(spacing: 8) {
+                ForEach(SickModeText.pickerLevels, id: \.self) { level in
+                    levelRow(level)
                 }
-                .listRowBackground(DashboardTheme.card)
             }
-            .dashboardList()
-            .navigationTitle(mode == .start ? "Sick mode" : "Change level")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(mode == .start ? "Start" : "Save") {
-                        onConfirm(severity, since)
-                        dismiss()
+            if mode == .start {
+                HStack(spacing: 6) {
+                    ForEach([SickSince.now, .thisMorning, .yesterday], id: \.self) { option in
+                        MiniChoice(title: SickModeText.sinceTitle(option), isSelected: since == option) { since = option }
                     }
-                    .disabled(!Self.canSave(mode: mode, current: initial, selection: severity))
                 }
+            }
+            MiniWindowButtons(confirm: mode == .start ? "Start" : "Save", icon: "checkmark.circle.fill",
+                              isEnabled: Self.canSave(mode: mode, current: initial, selection: severity),
+                              onCancel: { dismiss() }) {
+                onConfirm(severity, since)
+                dismiss()
             }
         }
-        .presentationDetents([.large])
+        .miniWindow(height: mode == .start ? 455 : 405)
+    }
+
+    private func levelRow(_ level: SickSeverity) -> some View {
+        let isSelected = level == severity
+        return Button { severity = level } label: {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(SickModeText.name(level).capitalized).font(.subheadline.weight(.semibold))
+                    Text(SickModeText.symptoms(level)).font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(isSelected ? DashboardTheme.line : Color.secondary.opacity(0.4))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(10)
+            .background(DashboardTheme.line.opacity(isSelected ? 0.14 : 0), in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10)
+                .stroke(isSelected ? DashboardTheme.line : Color.secondary.opacity(0.4)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
