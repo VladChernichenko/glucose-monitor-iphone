@@ -777,7 +777,7 @@ final class AppState: ObservableObject {
         return nil
     }
 
-    private static func nightscoutEntriesToChartPoints(_ entries: [BackendAPI.NightscoutEntry]) -> [GlucoseChartPoint] {
+    static func nightscoutEntriesToChartPoints(_ entries: [BackendAPI.NightscoutEntry]) -> [GlucoseChartPoint] {
         entries
             .filter { $0.type == nil || ($0.type?.lowercased() == "sgv") }
             .compactMap { e -> GlucoseChartPoint? in
