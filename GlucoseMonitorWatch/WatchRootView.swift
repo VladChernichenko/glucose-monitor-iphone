@@ -76,57 +76,40 @@ private struct GlanceView: View {
         }
     }
 
+    /// An urgent alert or old data: the banner takes the place of the chart and tiles, as nothing scrolls.
+    private var alertOnly: Bool { p.stale != nil || p.strip?.urgent == true }
+
     var body: some View {
-        ScrollView {
-            VStack(spacing: 6) {
-                HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    Text(p.valueText)
-                        .font(.system(size: 40, weight: .bold, design: .rounded))
-                        .foregroundStyle(p.isStale ? Color.secondary : Color.white)
-                        .layoutPriority(1)
-                    Text(p.unitLabel)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                    Spacer(minLength: 0)
-                }
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
+        VStack(spacing: 4) {
+            headline
+            // With an alert the badge and trend give their room to the advice, which must not be cut.
+            if !alertOnly {
+                statusRow
+            }
+            ageLine
 
-                HStack(spacing: 5) {
-                    if let badge {
-                        Text("\u{25CF} \(badge.label)")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(badge.color)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(badge.color.opacity(0.18), in: Capsule())
-                    }
-                    if !p.isStale, let trend = p.trendText {
-                        Text(trend)
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.cyan)
-                    }
-                    Spacer(minLength: 0)
+            if alertOnly {
+                if let stale = p.stale {
+                    BannerView(banner: stale, tint: .orange)
                 }
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-
-                if let at = p.readingAt {
-                    (Text("\u{2022} ") + Text(at, style: .relative) + Text(" ago"))
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                if let strip = p.strip {
+                    BannerView(banner: strip, tint: strip.urgent ? .red : .green)
                 }
-
+                Spacer(minLength: 0)
+            } else {
+                // Takes whatever height is left, so smaller watches get a shorter chart, not a scroll.
                 if p.history.count >= 2 {
                     GlanceChart(history: p.history, forecastMmol: p.forecastMmol)
-                        .frame(height: 48)
+                        .frame(maxHeight: .infinity)
+                } else {
+                    Spacer(minLength: 0)
                 }
 
                 if let prediction = p.predictionText {
-                    Text("In 2h: \(prediction)")
-                        .font(.system(size: 14, weight: .semibold, design: .rounded))
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    line("In 2h: \(prediction)")
+                }
+                if let strip = p.strip {
+                    line(strip.title).foregroundStyle(.green)
                 }
 
                 HStack(spacing: 5) {
@@ -134,23 +117,101 @@ private struct GlanceView: View {
                     TileView(title: "IOB", amount: p.iobText, icon: "syringe.fill",
                              color: Color(red: 0.25, green: 0.6, blue: 1))
                 }
-
-                if let stale = p.stale {
-                    BannerView(banner: stale, tint: .orange)
-                }
-                if let strip = p.strip {
-                    BannerView(banner: strip, tint: strip.urgent ? .red : .green)
-                }
-
-                if offline {
-                    Text("Can't reach the server")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
             }
-            .padding(.horizontal, 4)
+
+            if offline {
+                line("Can't reach the server").foregroundStyle(.secondary)
+            }
         }
+        // Starts just under the clock; the bottom margin keeps the tiles clear of the rounded corners.
+        .padding(.horizontal, 8)
+        .padding(.top, 24)
+        .padding(.bottom, 10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .ignoresSafeArea(edges: .vertical)
         .background(Color(red: 0.098, green: 0.129, blue: 0.188).ignoresSafeArea())
+    }
+
+    private func line(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 12, weight: .semibold, design: .rounded))
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var headline: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 3) {
+            Text(p.valueText)
+                .font(.system(size: alertOnly ? 28 : 36, weight: .bold, design: .rounded))
+                .foregroundStyle(p.isStale ? Color.secondary : Color.white)
+                .layoutPriority(1)
+            Text(p.unitLabel)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+            Spacer(minLength: 0)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
+    }
+
+    private var statusRow: some View {
+        HStack(spacing: 5) {
+            if let badge {
+                Text("\u{25CF} \(badge.label)")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(badge.color)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(badge.color.opacity(0.18), in: Capsule())
+            }
+            if !p.isStale, let trend = p.trendText {
+                Text(trend)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.cyan)
+            }
+            Spacer(minLength: 0)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
+    }
+
+    @ViewBuilder private var ageLine: some View {
+        if let at = p.readingAt {
+            (Text("\u{2022} ") + Text(at, style: .relative) + Text(" ago"))
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+/// The phone dashboard's banner: bold headline over one detail line, tinted.
+private struct BannerView: View {
+    let banner: GlancePresentation.Banner
+    let tint: Color
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(banner.title)
+                .font(.footnote.bold())
+            if !banner.detail.isEmpty {
+                Text(banner.detail)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        // Long advice shrinks to fit rather than being cut off.
+        .minimumScaleFactor(0.6)
+        .layoutPriority(1)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(6)
+        .background(tint.opacity(0.2))
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(tint.opacity(0.5), lineWidth: 1))
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -177,30 +238,6 @@ private struct TileView: View {
         .frame(maxWidth: .infinity)
         .background(color.opacity(0.14), in: RoundedRectangle(cornerRadius: 9))
         .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(color.opacity(0.55), lineWidth: 1))
-        .accessibilityElement(children: .combine)
-    }
-}
-
-/// The phone dashboard's banner: bold headline over one detail line, tinted.
-private struct BannerView: View {
-    let banner: GlancePresentation.Banner
-    let tint: Color
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(banner.title)
-                .font(.footnote.bold())
-            if !banner.detail.isEmpty {
-                Text(banner.detail)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(8)
-        .background(tint.opacity(0.2))
-        .clipShape(RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(tint.opacity(0.5), lineWidth: 1))
         .accessibilityElement(children: .combine)
     }
 }
