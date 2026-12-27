@@ -25,9 +25,9 @@ enum FoodCameraAuth {
 
 /// Classic bottom action sheet. SwiftUI `confirmationDialog` presents as a top/center card on current iOS.
 enum FoodSourcePicker {
-    static func present(onCamera: @escaping () -> Void, onLibrary: @escaping () -> Void) {
+    static func present(hint: String, onCamera: @escaping () -> Void, onLibrary: @escaping () -> Void) {
         guard let presenter = topViewController() else { return }
-        let sheet = UIAlertController(title: "Add food", message: nil, preferredStyle: .actionSheet)
+        let sheet = UIAlertController(title: "Add food", message: hint, preferredStyle: .actionSheet)
         sheet.addAction(UIAlertAction(title: "Take Photo", style: .default) { _ in onCamera() })
         sheet.addAction(UIAlertAction(title: "Choose from Library", style: .default) { _ in onLibrary() })
         sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
@@ -68,6 +68,8 @@ enum FoodSourcePicker {
 struct CameraPickerView: UIViewControllerRepresentable {
     @Binding var isPresented: Bool
     var sourceType: UIImagePickerController.SourceType = .camera
+    /// Shown over the live camera: which angle to shoot from.
+    var hint: String?
     let onCapture: (UIImage) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -76,7 +78,25 @@ struct CameraPickerView: UIViewControllerRepresentable {
         let picker = UIImagePickerController()
         picker.sourceType = UIImagePickerController.isSourceTypeAvailable(sourceType) ? sourceType : .photoLibrary
         picker.delegate = context.coordinator
+        if let hint, picker.sourceType == .camera { picker.cameraOverlayView = Self.overlay(hint) }
         return picker
+    }
+
+    /// A label under the top bar; it takes no touches, so the camera controls stay usable.
+    private static func overlay(_ text: String) -> UIView {
+        let screen = UIScreen.main.bounds
+        let overlay = UIView(frame: screen)
+        overlay.isUserInteractionEnabled = false
+        let label = UILabel(frame: CGRect(x: 24, y: 120, width: screen.width - 48, height: 36))
+        label.text = text
+        label.textAlignment = .center
+        label.font = .preferredFont(forTextStyle: .headline)
+        label.textColor = .white
+        label.backgroundColor = UIColor.black.withAlphaComponent(0.55)
+        label.layer.cornerRadius = 18
+        label.clipsToBounds = true
+        overlay.addSubview(label)
+        return overlay
     }
 
     func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
