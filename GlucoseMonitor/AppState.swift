@@ -982,7 +982,8 @@ final class AppState: ObservableObject {
         }
     }
 
-    func createNote(_ input: BackendAPI.NoteInput, photo: UIImage? = nil) async {
+    @discardableResult
+    func createNote(_ input: BackendAPI.NoteInput, photo: UIImage? = nil) async -> Bool {
         // iOS-2 fix: surface errors instead of silently swallowing them with try?
         do {
             var note = try await BackendAPI.createNote(input)
@@ -992,8 +993,10 @@ final class AppState: ObservableObject {
             notes.append(note)
             askForInjectionSite(note)
             await refreshCalculations()
+            return true
         } catch {
             errorMessage = "Failed to save note: \(error.localizedDescription)"
+            return false
         }
     }
 

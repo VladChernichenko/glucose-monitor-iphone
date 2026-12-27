@@ -487,11 +487,11 @@ struct DashboardView: View {
     @EnvironmentObject var appState: AppState
     @Binding var selectedTab: Int
     @Binding var scrollTopTick: Int
-    @State private var showAddNote = false
     @State private var selectedGlycemicEvent: BackendAPI.GlycemicEvent?
     @State private var showExtendedForecast = false
     @State private var showLongActing = false
     @State private var showActivity = false
+    @State private var showGlucometer = false
     @State private var showTwinForecast = false
     /// The "Low now" / "Treating low" banner that was tapped; set, the treating-low sheet is up.
     @State private var treatingLowStrip: WatchStrip?
@@ -560,17 +560,15 @@ struct DashboardView: View {
             .reservesTabBarSpace()
             .background(DashboardTheme.background.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
-            .sheet(isPresented: $showAddNote) {
-                NoteEditorSheet { input, photo in
-                    await appState.createNote(input, photo: photo)
-                }
-                .environmentObject(appState)
-            }
             .sheet(isPresented: $showLongActing) {
                 LongActingInsulinSheet(
                     insulinName: appState.insulinPrefs?.longActingInsulin.displayName ?? "Long-acting insulin"
                 )
                 .environmentObject(appState)
+            }
+            .sheet(isPresented: $showGlucometer) {
+                GlucometerSheet()
+                    .environmentObject(appState)
             }
             .sheet(isPresented: $showActivity) {
                 ActivityNoteSheet()
@@ -1180,13 +1178,6 @@ struct DashboardView: View {
                     ProgressView()
                         .scaleEffect(0.75)
                 }
-                Button {
-                    showAddNote = true
-                } label: {
-                    Image(systemName: "plus.circle.fill")
-                        .font(.title3)
-                        .foregroundStyle(.secondary)
-                }
             }
             if appState.isLoadingNotes && appState.notes.isEmpty {
                 HStack(spacing: 8) {
@@ -1264,6 +1255,10 @@ struct DashboardView: View {
                 .font(.headline)
             VStack(spacing: 0) {
                 longActingActionRow
+                Divider()
+                Button { showGlucometer = true } label: {
+                    quickActionRow(title: "Glucometer reading", systemImage: "drop.fill")
+                }
                 Divider()
                 Button { showActivity = true } label: {
                     quickActionRow(title: "Log activity", systemImage: "figure.run")

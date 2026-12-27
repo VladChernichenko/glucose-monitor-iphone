@@ -235,3 +235,25 @@ final class StyledPickerTests: XCTestCase {
         XCTAssertEqual(PickerOption.label(for: "", in: options), "—")
     }
 }
+
+final class GlucometerEntryTests: XCTestCase {
+    func testTypedReadingBecomesMmol() {
+        XCTAssertEqual(GlucometerEntry.mmol(from: "5,6", unit: "mmol/L"), 5.6)
+        XCTAssertEqual(GlucometerEntry.mmol(from: " 7.25 ", unit: "mmol/L"), 7.3)
+        XCTAssertEqual(GlucometerEntry.mmol(from: "101", unit: "mg/dL"), 5.6)
+    }
+
+    func testImpossibleReadingsAreRefused() {
+        for text in ["", "abc", "0", "0.9", "25.1", "101"] {
+            XCTAssertNil(GlucometerEntry.mmol(from: text, unit: "mmol/L"), text)
+        }
+    }
+
+    func testNoteCarriesOnlyTheReading() {
+        let note = GlucometerEntry.note(mmol: 5.6, at: Date())
+        XCTAssertEqual(note.glucoseValue, 5.6)
+        XCTAssertEqual(note.carbs, 0)
+        XCTAssertEqual(note.insulin, 0)
+        XCTAssertEqual(note.meal, "Other")
+    }
+}
