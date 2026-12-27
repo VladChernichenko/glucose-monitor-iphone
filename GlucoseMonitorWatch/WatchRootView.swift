@@ -21,9 +21,7 @@ struct WatchRootView: View {
                                                          fetchedAt: stored.fetchedAt,
                                                          lastAttemptFailed: GlanceStore.lastAttemptFailed(),
                                                          unit: displayUnit),
-                        offline: offline,
-                        loading: loading,
-                        onRefresh: { Task { await refresh() } }
+                        offline: offline
                     )
                 }
             } else {
@@ -65,8 +63,6 @@ struct WatchRootView: View {
 private struct GlanceView: View {
     let presentation: GlancePresentation
     let offline: Bool
-    let loading: Bool
-    let onRefresh: () -> Void
 
     private var p: GlancePresentation { presentation }
 
@@ -151,16 +147,6 @@ private struct GlanceView: View {
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
-
-                Button(action: onRefresh) {
-                    if loading {
-                        ProgressView()
-                    } else {
-                        Label("Refresh", systemImage: "arrow.clockwise")
-                            .font(.caption)
-                    }
-                }
-                .disabled(loading)
             }
             .padding(.horizontal, 4)
         }
