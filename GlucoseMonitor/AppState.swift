@@ -361,9 +361,6 @@ final class AppState: ObservableObject {
 
     // MARK: - Refresh
 
-    /// Readings older than this are fetched from LibreLinkUp now (forced server sync) instead of
-    /// waiting for the backend scheduler, which slows to 15 min after a sync with no new data.
-    static let readingMaxAge: TimeInterval = 5 * 60
 
     /// Minimum gap between on-demand LibreLinkUp syncs. Tab switches, foregrounding, the dashboard
     /// `.task` and the auto-refresh loop all request one; without a shared limit they reached the
@@ -392,42 +389,30 @@ final class AppState: ObservableObject {
         return true
     }
 
-    /// Age of the newest reading on screen, or nil when there is none.
-    var latestReadingAge: TimeInterval? {
-        (currentReading?.timestamp ?? glucoseHistory.last?.time).map { Date().timeIntervalSince($0) }
-    }
+    /// How often the open dashboard refreshes itself.
+    static let autoRefreshInterval: TimeInterval = 5 * 60
 
-    /// True when the newest reading is older than `readingMaxAge` (or there is none yet).
-    var isReadingOutdated: Bool {
-        latestReadingAge.map { $0 > Self.readingMaxAge } ?? true
+    /// What the dashboard does on every open and every `autoRefreshInterval`: glucose, chart,
+    /// calculations and notes, without a spinner.
+    func refreshDashboard() async {
+        async let notesFetch: Void = fetchNotes()
+        await refreshGlucoseOnly(silent: true, forceServerSync: true)
+        await notesFetch
     }
 
     func startAutoRefreshIfNeeded() {
         autoRefreshTask?.cancel()
         autoRefreshTask = Task { [weak self] in
-            var cycle = 0
             // Wall-clock timestamp - survives OS suspension unlike Task.sleep's monotonic clock.
             var lastFireTime = Date()
             while !Task.isCancelled {
-                // Wake every minute so we can detect when wall-clock time has passed 5 min
+                // Wake every minute so we can detect when wall-clock time has passed the interval
                 // even after a long background suspension (where Task.sleep effectively pauses).
                 try? await Task.sleep(nanoseconds: 60_000_000_000)
-                guard let self, self.isAuthenticated else { continue }
-                // Reading over 5 min old: fetch from LibreLinkUp now, at most once a minute (this loop).
-                if self.dataSource != "nightscout", self.isReadingOutdated {
-                    lastFireTime = Date()
-                    await self.refreshGlucoseOnly(silent: true, forceServerSync: true)
-                    continue
-                }
-                guard Date().timeIntervalSince(lastFireTime) >= 5 * 60 else { continue }
+                guard !Task.isCancelled, let self, self.isAuthenticated,
+                      Date().timeIntervalSince(lastFireTime) >= Self.autoRefreshInterval else { continue }
                 lastFireTime = Date()
-                await self.refreshGlucoseOnly(silent: true)
-                cycle += 1
-                // iOS-8 fix: sync notes every other glucose cycle (~10 min) so
-                // notes added on other devices appear without a manual pull-to-refresh.
-                if cycle % 2 == 0 {
-                    await self.fetchNotes()
-                }
+                await self.refreshDashboard()
             }
         }
     }

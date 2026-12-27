@@ -73,7 +73,7 @@ struct ContentView: View {
             // unconditionally: the backend serialises/coalesces per-user syncs, refreshGlucoseOnly
             // coalesces with any in-flight refresh, and the token refresh has its own 45-min throttle.
             guard newTab == Self.dashboardTab, appState.isAuthenticated else { return }
-            Task { await appState.refreshGlucoseOnly(silent: true, forceServerSync: true) }
+            Task { await appState.refreshDashboard() }
         }
         // "Where did you inject?" after a dose. The dose is saved while its logging sheet is still up,
         // and only one sheet can be presented at a time, so wait for that sheet to finish closing.
@@ -99,7 +99,7 @@ struct ContentView: View {
                     let hasCache = appState.currentReading != nil || !appState.glucoseHistory.isEmpty
                     if hasCache {
                         // Dashboard opened with cached data: force a fresh server sync (no spinner).
-                        await appState.refreshGlucoseOnly(silent: true, forceServerSync: true)
+                        await appState.refreshDashboard()
                     } else if appState.currentReading == nil {
                         await appState.refreshAll()
                     }
@@ -118,14 +118,11 @@ struct ContentView: View {
                 Task {
                     await GlucoseMonitorAPI.proactiveRefreshSessionTokens(minimumInterval: 10 * 60)
                     await MainActor.run { appState.checkAuthentication() }
-                    let elapsed = appState.lastGlucoseRefresh.map { Date().timeIntervalSince($0) } ?? .infinity
-                    // Opening the app always refreshes when the reading is over 5 min old; otherwise
-                    // skip only if we refreshed in the last 45 s (quick app switches).
-                    guard elapsed > 45 || appState.isReadingOutdated else { return }
+                    // Every open refreshes; the backend caches, and concurrent refreshes are coalesced.
                     if appState.currentReading == nil {
                         await appState.refreshAll()
                     } else {
-                        await appState.refreshGlucoseOnly(silent: true, forceServerSync: true)
+                        await appState.refreshDashboard()
                     }
                 }
             default:

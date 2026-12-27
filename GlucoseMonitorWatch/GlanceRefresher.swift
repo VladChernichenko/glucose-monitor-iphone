@@ -6,8 +6,9 @@ import WidgetKit
 /// One path for every fetch, foreground or background: glance → store → wrist tap → complication.
 enum GlanceRefresher {
 
-    /// watchOS grants a few background refreshes an hour (more with the complication on the active face).
-    static let interval: TimeInterval = 15 * 60
+    /// The interval asked for. watchOS decides when to wake the app, about 4 times an hour at best
+    /// (with the complication on the active face), so real refreshes are usually further apart.
+    static let interval: TimeInterval = 5 * 60
 
     /// False when there is no session or the fetch failed; the stored glance is then left as it was.
     @discardableResult
