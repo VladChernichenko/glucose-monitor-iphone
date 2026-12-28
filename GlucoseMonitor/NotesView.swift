@@ -36,6 +36,16 @@ enum MealTypeDefaults {
     }
 }
 
+/// A note is editable for a short while after it happened; older ones open read-only (they can still be deleted).
+enum NoteEditPolicy {
+    static let window: TimeInterval = 30 * 60
+
+    static func canEdit(_ note: BackendAPI.GlucoseNote, now: Date) -> Bool {
+        guard let at = note.timestamp else { return false }
+        return now.timeIntervalSince(at) <= window
+    }
+}
+
 // MARK: - Note amount sliders
 
 private struct NoteIntStepSliderRow: View {
@@ -216,6 +226,8 @@ struct EditNoteSheet: View {
     @State private var photoFailed = false
     /// Grams as the sheet opened; untouched ones are not written back.
     private let initialGrams: [Int]
+    /// Older than the edit window: the note opens as logged, only Delete still works.
+    private let readOnly: Bool
 
     /// Insulin logged without food (pre-bolus or correction): the dose and the time since it was taken.
     private var isInsulinOnly: Bool {
@@ -230,6 +242,7 @@ struct EditNoteSheet: View {
     init(note: BackendAPI.GlucoseNote, onSave: @escaping (BackendAPI.UpdateNoteBody) async -> Void) {
         self.note = note
         self.onSave = onSave
+        readOnly = !NoteEditPolicy.canEdit(note, now: Date())
         _noteDate = State(initialValue: note.timestamp ?? Date())
         // A food name stored as the meal (e.g. "chocolate") is a description, not a type:
         // move it into the description and pick the type from the entry itself.
@@ -269,7 +282,7 @@ struct EditNoteSheet: View {
                 if note.isActivity {
                     Form {
                         Group {
-                            activityForm
+                            activityForm.disabled(readOnly)
                             Section {
                                 Button(role: .destructive) { confirmDelete = true } label: {
                                     deleteLabel.frame(maxWidth: .infinity)
@@ -301,16 +314,18 @@ struct EditNoteSheet: View {
             .dismissKeyboardOnInteraction()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
+                    Button(readOnly ? "Close" : "Cancel") {
                         hideKeyboard()
                         dismiss()
                     }
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save", action: saveTapped)
-                        .buttonStyle(.cardPrimary)
-                        .foregroundStyle(.black)
-                        .disabled(isSaving || isDeleting || (note.isActivity && durationMin <= 0))
+                if !readOnly {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Save", action: saveTapped)
+                            .buttonStyle(.cardPrimary)
+                            .foregroundStyle(.black)
+                            .disabled(isSaving || isDeleting || (note.isActivity && durationMin <= 0))
+                    }
                 }
             }
         }
@@ -320,7 +335,7 @@ struct EditNoteSheet: View {
     private var mealCards: some View {
         ScrollView {
             VStack(spacing: 20) {
-                headerCard
+                headerCard.disabled(readOnly)
                 VStack(spacing: 0) {
                     ForEach(MacroKind.allCases, id: \.self) { kind in
                         MacroRow(kind: kind, value: binding(for: kind), typing: typing)
@@ -341,6 +356,7 @@ struct EditNoteSheet: View {
                 }
                 .padding(.horizontal)
                 .dashboardCard()
+                .disabled(readOnly)
                 Button(role: .destructive) { confirmDelete = true } label: {
                     deleteLabel
                         .foregroundStyle(.red)
@@ -384,30 +400,42 @@ struct EditNoteSheet: View {
     /// Where the dose went in; opens the body map as the next page.
     private var injectionSiteRow: some View {
         let current = appState.notes.first { $0.id == note.id } ?? note
-        return NavigationLink {
-            InjectionSitePickerSheet(note: current, embedded: true)
-        } label: {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Label("Injection site", systemImage: "figure.arms.open")
-                        .font(.subheadline.weight(.semibold))
-                    Text(InjectionZone.label(for: current.siteZone) ?? "Not set")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+        return Group {
+            if readOnly {
+                siteRowLabel(current)
+            } else {
+                NavigationLink {
+                    InjectionSitePickerSheet(note: current, embedded: true)
+                } label: {
+                    siteRowLabel(current)
                 }
-                Spacer()
-                if let zone = InjectionZone.all.first(where: { $0.code == current.siteZone }) {
-                    BodyMapView(view: zone.view, sites: nil, selected: zone.code, onPick: { _ in })
-                        .frame(width: 52)
-                        .allowsHitTesting(false)
-                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private func siteRowLabel(_ current: BackendAPI.GlucoseNote) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Label("Injection site", systemImage: "figure.arms.open")
+                    .font(.subheadline.weight(.semibold))
+                Text(InjectionZone.label(for: current.siteZone) ?? "Not set")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            if let zone = InjectionZone.all.first(where: { $0.code == current.siteZone }) {
+                BodyMapView(view: zone.view, sites: nil, selected: zone.code, onPick: { _ in })
+                    .frame(width: 52)
+                    .allowsHitTesting(false)
+            }
+            if !readOnly {
                 Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.tertiary)
             }
-            .padding(12)
-            .contentShape(Rectangle())
-            .dashboardCard()
         }
-        .buttonStyle(.plain)
+        .padding(12)
+        .contentShape(Rectangle())
+        .dashboardCard()
     }
 
     private var preBolusCards: some View {
@@ -418,6 +446,7 @@ struct EditNoteSheet: View {
                     Text("Correction").tag("Correction")
                 }
                 .pickerStyle(.segmented)
+                .disabled(readOnly)
                 VStack(spacing: 8) {
                     Text("Insulin").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, alignment: .leading)
                     MiniStepper(label: "Insulin", text: String(format: "%.1f", insulin), unit: "U",
@@ -425,6 +454,7 @@ struct EditNoteSheet: View {
                                 onDecrease: { insulin = max(0.5, insulin - 0.5) },
                                 onIncrease: { insulin = min(30, insulin + 0.5) },
                                 compact: true)
+                        .disabled(readOnly)
                 }
                 .padding(12)
                 .dashboardCard()
@@ -731,6 +761,8 @@ struct LongActingInsulinSheet: View {
     let insulinName: String
     /// When set, the sheet edits this existing long-acting note instead of logging a new one.
     var editing: BackendAPI.GlucoseNote? = nil
+    /// An old note is shown as logged: nothing to change, nothing to save.
+    var readOnly = false
 
     @State private var dose: Double = 10
     @State private var time: Date = Date()
@@ -741,18 +773,24 @@ struct LongActingInsulinSheet: View {
     var body: some View {
         VStack(spacing: 14) {
             VStack(spacing: 2) {
-                Text(editing == nil ? "Long-acting insulin" : "Edit long-acting").font(.headline)
+                Text(editing == nil ? "Long-acting insulin" : readOnly ? "Long-acting insulin" : "Edit long-acting").font(.headline)
                 Text(insulinName).font(.footnote).foregroundStyle(.secondary)
             }
             MiniStepper(label: "Dose", text: String(format: "%.1f", dose), unit: "U",
                         canDecrease: dose > 0.5, canIncrease: dose < 100,
                         onDecrease: { dose = max(0.5, dose - 0.5) }, onIncrease: { dose = min(100, dose + 0.5) })
+                .disabled(readOnly)
             DatePicker("Time", selection: $time, displayedComponents: [.hourAndMinute])
+                .disabled(readOnly)
             if let site = InjectionZone.label(for: editing?.siteZone) {
                 LabeledContent("Injection site", value: site)
             }
-            MiniWindowButtons(confirm: "Save", icon: "checkmark.circle.fill", isEnabled: !isSaving && dose > 0,
-                              onCancel: { dismiss() }) { save() }
+            if readOnly {
+                Button("Close") { dismiss() }.buttonStyle(.cardOutline)
+            } else {
+                MiniWindowButtons(confirm: "Save", icon: "checkmark.circle.fill", isEnabled: !isSaving && dose > 0,
+                                  onCancel: { dismiss() }) { save() }
+            }
         }
         .miniWindow(height: InjectionZone.label(for: editing?.siteZone) == nil ? 310 : 345)
         .onAppear {
