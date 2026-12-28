@@ -95,8 +95,12 @@ struct CoefficientsGrid: View {
 extension BackendAPI.GlucoseCalculationsResponse.CoefficientsVerification {
     static let noteText = "Verifying new coefficients"
 
-    /// The backend's `active`, ended on device too: a cached response outlives its window.
-    func isActive(at now: Date) -> Bool { active && now < (verifiedUntil ?? .distantFuture) }
+    /// The backend's `active`. Without a status (an older backend) it is ended on device too, since a cached
+    /// response outlives its window. A running check is not: `verifiedUntil` is server time without a zone,
+    /// so in another zone the note would end hours early.
+    func isActive(at now: Date) -> Bool {
+        active && (status == "RUNNING" || now < (verifiedUntil ?? .distantFuture))
+    }
 
     /// "Applied 1 day ago. ... for 2 more days."; nil outside the window or without its dates.
     func cardText(at now: Date) -> String? {

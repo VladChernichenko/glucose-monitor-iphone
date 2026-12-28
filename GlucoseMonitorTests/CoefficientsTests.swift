@@ -70,6 +70,17 @@ final class CoefficientsTests: XCTestCase {
         XCTAssertFalse(v.isActive(at: date("2026-12-30T10:15:00")))
     }
 
+    /// `verifiedUntil` is server time without a zone, so on a phone in another zone it can look past.
+    func testRunningVerificationTrustsTheServer() throws {
+        let running = #","coefficientsVerification":{"active":%@,"acceptedAt":"2026-12-27T10:15:00","verifiedUntil":"2026-12-30T10:15:00","status":"RUNNING"}"#
+        let v = try XCTUnwrap(try calculations(running.replacingOccurrences(of: "%@", with: "true")).coefficientsVerification)
+        XCTAssertTrue(v.isActive(at: date("2026-12-30T14:00:00")))
+        XCTAssertEqual(v.cardText(at: date("2026-12-30T14:00:00")),
+                       "Applied 3 days ago. The forecast is shown with this note for 1 more day.")
+        let ended = try XCTUnwrap(try calculations(running.replacingOccurrences(of: "%@", with: "false")).coefficientsVerification)
+        XCTAssertFalse(ended.isActive(at: date("2026-12-28T10:00:00")))
+    }
+
     func testVerificationExpiredAndNeverAccepted() throws {
         let expired = try XCTUnwrap(try calculations(#","coefficientsVerification":{"active":false,"acceptedAt":"2026-12-20T10:15:00","verifiedUntil":"2026-12-23T10:15:00"}"#).coefficientsVerification)
         XCTAssertFalse(expired.isActive(at: date("2026-12-21T10:00:00")))
@@ -290,49 +301,102 @@ final class CoefficientsTests: XCTestCase {
         XCTAssertTrue(try result("CLOSED_KEPT", #","verdict":"SAME""#).shouldShowVerdict(in: defaults))
     }
 
+    /// A refresh that fails after the answer leaves the answered result in `calculations`.
+    func testAnsweredDecisionIsNotShownAgain() throws {
+        let defaults = emptyDefaults()
+        let v = try result("AWAITING_DECISION", #","verdict":"WORSE""#)
+        XCTAssertTrue(v.isVerdictVisible(onScreenId: v.id, in: defaults))
+        v.markAnswered(in: defaults)
+        XCTAssertFalse(v.shouldShowVerdict(in: defaults))
+        XCTAssertFalse(v.isVerdictVisible(onScreenId: v.id, in: defaults), "it was on screen when answered")
+        let next = try XCTUnwrap(try calculations(#","coefficientsVerification":{"active":false,"status":"AWAITING_DECISION","verdict":"WORSE","id":"00000000-0000-0000-0000-000000000001"}"#).coefficientsVerification)
+        XCTAssertTrue(next.isVerdictVisible(onScreenId: v.id, in: defaults), "a later check asks again")
+    }
+
+    func testClosedResultStaysWhileItsCardIsOnScreen() throws {
+        let defaults = emptyDefaults()
+        let v = try result("CLOSED_KEPT", #","verdict":"BETTER""#)
+        v.markVerdictShown(in: defaults)
+        XCTAssertTrue(v.isVerdictVisible(onScreenId: v.id, in: defaults))
+        XCTAssertFalse(v.isVerdictVisible(onScreenId: nil, in: defaults))
+    }
+
     // MARK: Restore / keep
 
     @MainActor
-    func testAnswerCallsTheChosenEndpointThenReloads() async {
+    func testAnswerCallsTheChosenEndpointThenReloads() async throws {
+        let v = try result("AWAITING_DECISION")
         var calls: [String] = []
-        let model = VerificationDecisionModel(restore: { calls.append("restore") }, keep: { calls.append("keep") })
-        let restored = await model.answer(.restore) { calls.append("reload") }
-        let kept = await model.answer(.keep) { calls.append("reload") }
-        XCTAssertTrue(restored)
-        XCTAssertTrue(kept)
+        let model = VerificationDecisionModel(restore: { calls.append("restore") }, keep: { calls.append("keep") }, defaults: emptyDefaults())
+        let restored = await model.answer(.restore, to: v) { calls.append("reload") }
+        let kept = await model.answer(.keep, to: v) { calls.append("reload") }
+        XCTAssertEqual(restored, .restored)
+        XCTAssertEqual(kept, .kept)
         XCTAssertEqual(calls, ["restore", "reload", "keep", "reload"])
         XCTAssertFalse(model.isBusy)
     }
 
     @MainActor
-    func testButtonsStayBusyUntilTheReloadEnds() async {
-        let model = VerificationDecisionModel(restore: {}, keep: {})
+    func testButtonsStayBusyUntilTheReloadEnds() async throws {
+        let v = try result("AWAITING_DECISION")
+        let model = VerificationDecisionModel(restore: {}, keep: {}, defaults: emptyDefaults())
         var busy: [Bool] = []
-        var second: Bool?
-        _ = await model.answer(.keep) {
+        var second: VerificationDecisionModel.Outcome?
+        _ = await model.answer(.keep, to: v) {
             busy.append(model.isBusy)
-            second = await model.answer(.restore) {}
+            second = await model.answer(.restore, to: v) {}
         }
         XCTAssertEqual(busy, [true])
-        XCTAssertEqual(second, false, "a second tap is ignored")
+        XCTAssertEqual(second, .ignored, "a second tap is ignored")
     }
 
     @MainActor
-    func testAlreadyAnsweredOnlyReloads() async {
-        var reloads = 0
-        let model = VerificationDecisionModel(restore: { throw GlucoseMonitorAPI.APIError.httpStatus(409, nil) }, keep: {})
-        let answered = await model.answer(.restore) { reloads += 1 }
-        XCTAssertTrue(answered)
-        XCTAssertEqual(reloads, 1)
+    func testAlreadyClosedIsNotReportedAsSuccess() async throws {
+        let v = try result("AWAITING_DECISION")
+        let defaults = emptyDefaults()
+        let conflict = { throw GlucoseMonitorAPI.APIError.httpStatus(409, nil) }
+        for choice in [VerificationDecisionModel.Choice.restore, .keep] {
+            var reloads = 0
+            let model = VerificationDecisionModel(restore: conflict, keep: conflict, defaults: defaults)
+            let outcome = await model.answer(choice, to: v) { reloads += 1 }
+            XCTAssertEqual(outcome, .alreadyClosed)
+            XCTAssertEqual(reloads, 1)
+        }
+        XCTAssertFalse(v.shouldShowVerdict(in: defaults))
     }
 
     @MainActor
-    func testFailedAnswerIsReportedAndNothingReloads() async {
+    func testAnsweredButtonsAreGoneBeforeTheReload() async throws {
+        let v = try result("AWAITING_DECISION")
+        let defaults = emptyDefaults()
+        let model = VerificationDecisionModel(restore: {}, keep: {}, defaults: defaults)
+        var visible: Bool?
+        _ = await model.answer(.restore, to: v) { visible = v.isVerdictVisible(onScreenId: v.id, in: defaults) }
+        XCTAssertEqual(visible, false)
+    }
+
+    @MainActor
+    func testFailedAnswerIsReportedAndNothingReloads() async throws {
+        let v = try result("AWAITING_DECISION")
+        let defaults = emptyDefaults()
         var reloads = 0
-        let model = VerificationDecisionModel(restore: {}, keep: { throw GlucoseMonitorAPI.APIError.httpStatus(500, nil) })
-        let answered = await model.answer(.keep) { reloads += 1 }
-        XCTAssertFalse(answered)
+        let model = VerificationDecisionModel(restore: {}, keep: { throw GlucoseMonitorAPI.APIError.httpStatus(500, nil) }, defaults: defaults)
+        let outcome = await model.answer(.keep, to: v) { reloads += 1 }
+        XCTAssertEqual(outcome, .failed)
         XCTAssertEqual(reloads, 0)
         XCTAssertFalse(model.isBusy)
+        XCTAssertTrue(v.shouldShowVerdict(in: defaults), "it can be answered again")
+    }
+
+    func testOutcomeBanners() {
+        typealias Outcome = VerificationDecisionModel.Outcome
+        XCTAssertEqual(Outcome.restored.banner?.text, "Previous coefficients restored.")
+        XCTAssertEqual(Outcome.restored.banner?.kind, .success)
+        XCTAssertEqual(Outcome.alreadyClosed.banner?.text, "This was already closed. Check your coefficients in Settings.")
+        XCTAssertEqual(Outcome.alreadyClosed.banner?.kind, .warning)
+        XCTAssertEqual(Outcome.failed.banner?.text, "Could not save your choice.")
+        XCTAssertEqual(Outcome.failed.banner?.kind, .error)
+        XCTAssertNil(Outcome.kept.banner)
+        XCTAssertNil(Outcome.ignored.banner)
     }
 }
