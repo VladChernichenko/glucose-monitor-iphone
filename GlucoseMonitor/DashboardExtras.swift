@@ -358,6 +358,24 @@ struct GlucoseHistoryChart: View {
     private static let targetLowMmol: Double = 4
     private static let targetHighMmol: Double = 10
 
+    /// 0...1: how much of the chart is drawn, left to right. A backfill (many points arriving at once) or the
+    /// first load draws the line in instead of letting it jump.
+    @State private var revealed: CGFloat = 1
+    @State private var seenCount = 0
+
+    /// Changes whenever a point is added or the newest one moves; drives the smooth glide of the line.
+    private var dataKey: Int {
+        history.count &* 1_000_003 &+ Int(history.last?.time.timeIntervalSince1970 ?? 0)
+    }
+
+    private func historyChanged(to count: Int) {
+        let added = count - seenCount
+        seenCount = count
+        guard added > 3 else { return }
+        revealed = 0.02
+        withAnimation(.easeOut(duration: 1.1)) { revealed = 1 }
+    }
+
     private var filteredHistory: [GlucoseChartPoint] {
         guard let lookback = window.historyLookback else { return history }
         let cutoff = Date().addingTimeInterval(-lookback)
@@ -461,6 +479,14 @@ struct GlucoseHistoryChart: View {
                     .modifier(GlycemicEventPillsOverlay(events: eventsOnChart, domain: xDomain,
                                                         onSelect: { onSelectEvent?($0) }))
                 }
+                .animation(.smooth(duration: 0.7), value: dataKey)
+                .mask(alignment: .leading) {
+                    GeometryReader { geo in
+                        Rectangle().frame(width: geo.size.width * revealed)
+                    }
+                }
+                .onAppear { seenCount = history.count }
+                .onChange(of: history.count) { historyChanged(to: $0) }
                 .frame(height: 220)
             }
         }
