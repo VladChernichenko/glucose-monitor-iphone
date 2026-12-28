@@ -161,9 +161,9 @@ final class ChatViewModel: ObservableObject {
         guard let label = hitRateLabel, let rate = hitRate else { return nil }
         guard rate.isSettled else {
             let needed = rate.minChecks ?? BackendAPI.AssistantHitRate.defaultMinChecks
-            return "Twin still learning: \(rate.checks) of \(needed) forecast checks so far, tap to see past forecasts"
+            return "Twin still learning: \(rate.checks) of \(needed) forecast checks so far, tap to see suggested coefficients"
         }
-        return "\(label) forecast accuracy, tap to see past forecasts"
+        return "\(label) forecast accuracy, tap to see suggested coefficients"
     }
 
     func loadHitRate() async {

@@ -524,6 +524,8 @@ struct SettingsView: View {
                     loadProfile()
                 }
                 .task { await checkBackend() }
+                // Saving the form as it was would write the old coefficients back over the applied ones.
+                .onChange(of: appState.coefficientsAppliedTick) { _ in Task { await loadCalculationSettings() } }
                 .onChange(of: scrollTopTick) { _ in Task { await checkBackend() } }
                 .fullScreenCover(isPresented: $showAvatarPicker) {
                     CameraPickerView(isPresented: $showAvatarPicker, sourceType: .photoLibrary) { image in

@@ -368,6 +368,8 @@ enum BackendAPI {
         /// How far ahead the forecast goes, because that is as far as it has been right for this user;
         /// 0 when not even 30 min, nil when not limited. The path is already cut to it.
         let forecastHorizonMinutes: Int?
+        /// Set for a few days after new coefficients are accepted; nil from an older backend.
+        let coefficientsVerification: CoefficientsVerification?
 
         /// Whether the forecast goes at least `minutes` ahead.
         func forecastReaches(_ minutes: Int) -> Bool { (forecastHorizonMinutes ?? Int.max) >= minutes }
@@ -419,6 +421,22 @@ enum BackendAPI {
             }
         }
 
+        struct CoefficientsVerification: Decodable, Equatable {
+            let active: Bool
+            let acceptedAt: Date?
+            let verifiedUntil: Date?
+
+            enum CodingKeys: String, CodingKey { case active, acceptedAt, verifiedUntil }
+
+            init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                active = try c.decode(Bool.self, forKey: .active)
+                // Local wall time without a zone, like `calculatedAt`.
+                acceptedAt = (try? c.decodeIfPresent(String.self, forKey: .acceptedAt)).flatMap { BackendAPI.parseBackendDate($0) }
+                verifiedUntil = (try? c.decodeIfPresent(String.self, forKey: .verifiedUntil)).flatMap { BackendAPI.parseBackendDate($0) }
+            }
+        }
+
         struct LateProteinRise: Decodable {
             let onsetAt: Date
             let carbEquivalentG: Double
@@ -446,7 +464,7 @@ enum BackendAPI {
             case activeCarbsOnBoard, activeInsulinOnBoard, twoHourPrediction, fourHourPrediction
             case eightHourPrediction
             case predictionTrend, confidence, factors, predictionPath, watch, sickMode, lateProteinRise
-            case forecastReliability, forecastHorizonMinutes
+            case forecastReliability, forecastHorizonMinutes, coefficientsVerification
         }
 
         init(from decoder: Decoder) throws {
@@ -465,6 +483,7 @@ enum BackendAPI {
             lateProteinRise = try? c.decodeIfPresent(LateProteinRise.self, forKey: .lateProteinRise)
             forecastReliability = try? c.decodeIfPresent(ForecastReliability.self, forKey: .forecastReliability)
             forecastHorizonMinutes = try? c.decodeIfPresent(Int.self, forKey: .forecastHorizonMinutes)
+            coefficientsVerification = try? c.decodeIfPresent(CoefficientsVerification.self, forKey: .coefficientsVerification)
         }
 
         private static func decodeFlexible(
@@ -964,35 +983,6 @@ enum BackendAPI {
 
             var hasIsfProposal: Bool { hasData && proposedIsf != nil }
             var hasRatioProposal: Bool { ratioHasData == true && proposedCsf != nil }
-
-            /// The card's ISF line: "current → proposed", the current value alone, or nil when there
-            /// is nothing to show. A proposal always shows, since Apply writes it.
-            var isfText: String? {
-                if hasIsfProposal, let prop = proposedIsf {
-                    if let cur = currentIsf { return String(format: "ISF %.2f → %.2f", cur, prop) }
-                    return String(format: "ISF — → %.2f", prop)
-                }
-                if let cur = currentIsf { return String(format: "ISF %.2f", cur) }
-                return nil
-            }
-
-            /// The card's carb-ratio line, like `isfText`. With no single ratio set the backend sends
-            /// no current value; the proposal still shows, since Apply writes it.
-            var ratioText: String? {
-                if hasRatioProposal, let prop = proposedCsf {
-                    if let cur = currentCsf { return String(format: "Carb coefficient %.2f → %.2f", cur, prop) }
-                    return String(format: "Carb coefficient — → %.2f", prop)
-                }
-                if let cur = currentCsf { return String(format: "Carb coefficient %.2f", cur) }
-                return nil
-            }
-
-            /// "Carb ratio x → y g/U" when Apply changes the calculated ratio; nil when it stays the same.
-            var ratioChangeText: String? {
-                guard let cur = currentGramsPerUnit, let imp = impliedGramsPerUnit else { return nil }
-                let a = String(format: "%.1f", cur), b = String(format: "%.1f", imp)
-                return a == b ? nil : "Carb ratio \(a) → \(b) g/U"
-            }
 
             var displayName: String {
                 switch mealWindow {
