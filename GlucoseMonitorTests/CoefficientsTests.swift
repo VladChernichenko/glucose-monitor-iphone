@@ -93,6 +93,61 @@ final class CoefficientsTests: XCTestCase {
         XCTAssertNil(v.cardText(at: date("2026-12-31T09:00:00")))
     }
 
+    func testOldBackendPayloadStillDecodes() throws {
+        let v = try XCTUnwrap(try calculations(active).coefficientsVerification)
+        XCTAssertTrue(v.active)
+        XCTAssertNil(v.status)
+        XCTAssertNil(v.verdict)
+        XCTAssertNil(v.hypoTriggered)
+        XCTAssertNil(v.comparedPairs)
+        XCTAssertNil(v.errorOldMmol)
+        XCTAssertNil(v.errorNewMmol)
+        XCTAssertNil(v.hypoBefore)
+        XCTAssertNil(v.hypoAfter)
+        XCTAssertNil(v.id)
+        XCTAssertNil(try suggestion(changed).applyBlockedReason)
+    }
+
+    func testVerificationResultFieldsDecode() throws {
+        let v = try XCTUnwrap(try calculations(#","coefficientsVerification":{"active":false,"acceptedAt":"2026-12-25T12:00:00.123456","verifiedUntil":"2026-12-28T12:00:00.123456","status":"AWAITING_DECISION","verdict":"WORSE","hypoTriggered":false,"comparedPairs":42,"errorOldMmol":1.2,"errorNewMmol":1.6,"hypoBefore":1,"hypoAfter":2,"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF"}"#).coefficientsVerification)
+        XCTAssertNotNil(v.verifiedUntil)
+        XCTAssertEqual(v.status, "AWAITING_DECISION")
+        XCTAssertEqual(v.verdict, "WORSE")
+        XCTAssertEqual(v.hypoTriggered, false)
+        XCTAssertEqual(v.comparedPairs, 42)
+        XCTAssertEqual(v.errorOldMmol, 1.2)
+        XCTAssertEqual(v.errorNewMmol, 1.6)
+        XCTAssertEqual(v.hypoBefore, 1)
+        XCTAssertEqual(v.hypoAfter, 2)
+        XCTAssertEqual(v.id, UUID(uuidString: "6F9619FF-8B86-D011-B42D-00C04FC964FF"))
+    }
+
+    // MARK: Blocked Apply
+
+    private func blockedSuggestion(_ reason: String) throws -> BackendAPI.IsfMealWindowSuggestion {
+        try decoder.decode(BackendAPI.IsfMealWindowSuggestion.self,
+                           from: Data(#"{"show": false, "applyBlockedReason": "\#(reason)", "windows": [\#(changed)]}"#.utf8))
+    }
+
+    @MainActor
+    func testBlockedSuggestionCannotApply() async throws {
+        let blocked = try blockedSuggestion("verification")
+        var accepts = 0
+        let model = TwinCoefficientsModel(fetch: { blocked }, accept: { accepts += 1 })
+        await model.load()
+        XCTAssertFalse(model.canApply)
+        let applied = await model.apply()
+        XCTAssertFalse(applied)
+        XCTAssertEqual(accepts, 0)
+    }
+
+    func testBlockedReasonText() throws {
+        XCTAssertEqual(try blockedSuggestion("verification").applyBlockedText, "Apply is available after the current check ends.")
+        XCTAssertEqual(try blockedSuggestion("decision").applyBlockedText, "Decide on the previous change first.")
+        XCTAssertEqual(try blockedSuggestion("something_new").applyBlockedText, "Apply is not available right now.")
+        XCTAssertNil(try suggestion(changed).applyBlockedText)
+    }
+
     // MARK: Accuracy row
 
     func testAccuracyText() {
