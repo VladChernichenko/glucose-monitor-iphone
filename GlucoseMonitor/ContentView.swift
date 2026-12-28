@@ -939,15 +939,23 @@ struct DashboardView: View {
 
                 // Number row
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    // Both numbers may shrink (13.3 -> 13.3, 120 -> 130 in mg/dL) so neither ends in "...".
                     Text(currentText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.55)
                         .frame(minWidth: 60, alignment: .leading)
                     Text(trendArrowDisplay)
                         .font(.system(size: 24, weight: .semibold, design: .rounded))
                         .foregroundStyle(Self.dashboardGlucoseOrange.opacity(0.7))
                     Text(hideValues ? "--" : formatBackendGlucoseMmol(forecastValue, displayUnit: unit))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.55)
+                        .layoutPriority(1)
                     Text(unitStr)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                 }
                 .font(.system(size: 40, weight: .bold, design: .rounded))
                 .monospacedDigit()

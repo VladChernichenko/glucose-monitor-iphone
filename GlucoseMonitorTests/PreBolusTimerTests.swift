@@ -178,4 +178,23 @@ final class PreBolusTimerTests: XCTestCase {
         let (visible, _) = PreBolusTimer.state(notes: notes, now: now)
         XCTAssertFalse(visible)
     }
+
+    // MARK: - isRunning: the edit sheet shows a timer only while the dashboard does
+
+    func testIsRunning_onlyForTheLatestOpenPreBolus() {
+        let now = Date()
+        let older = makeNote(meal: "Pre-bolus", insulin: 2, carbs: 0, at: now.addingTimeInterval(-1200))
+        let latest = makeNote(meal: "Pre-bolus", insulin: 3, carbs: 0, at: now.addingTimeInterval(-300))
+        XCTAssertTrue(PreBolusTimer.isRunning(latest, in: [older, latest], now: now))
+        XCTAssertFalse(PreBolusTimer.isRunning(older, in: [older, latest], now: now))
+    }
+
+    func testIsRunning_falseOnceAMealFollowedOrTwoHoursPassed() {
+        let now = Date()
+        let dose = makeNote(meal: "Pre-bolus", insulin: 3, carbs: 0, at: now.addingTimeInterval(-600))
+        let meal = makeNote(meal: "Lunch", insulin: 0, carbs: 40, at: now.addingTimeInterval(-300))
+        XCTAssertFalse(PreBolusTimer.isRunning(dose, in: [dose, meal], now: now))
+        let old = makeNote(meal: "Pre-bolus", insulin: 3, carbs: 0, at: now.addingTimeInterval(-3 * 3600))
+        XCTAssertFalse(PreBolusTimer.isRunning(old, in: [old], now: now))
+    }
 }

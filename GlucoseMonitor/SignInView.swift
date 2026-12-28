@@ -120,6 +120,18 @@ private struct SignInForm: View {
             }
             .buttonStyle(.cardPrimary)
             .disabled(isBusy || username.isEmpty || password.isEmpty)
+
+            #if DEBUG
+            Button {
+                Task { await testSignIn() }
+            } label: {
+                Label("Test login", systemImage: "testtube.2")
+                    .frame(maxWidth: .infinity)
+                    .padding(12)
+            }
+            .buttonStyle(.cardOutline)
+            .disabled(isBusy)
+            #endif
         }
         .padding()
         .onAppear {
@@ -137,6 +149,42 @@ private struct SignInForm: View {
             }
         }
     }
+
+    #if DEBUG
+    /// Signs in as the account the backend names in APP_TEST_LOGIN_USERNAME (synthetic data, no LibreLinkUp).
+    /// The backend answers 404 unless that is set, so this does nothing on a normal server.
+    private func testSignIn() async {
+        isBusy = true
+        status = ""
+        defer { isBusy = false }
+        let base = useLocalServer && !localIP.isEmpty
+            ? GlucoseMonitorAPI.localBackendURL()
+            : GlucoseMonitorAPI.effectiveBackendBaseURL()
+        guard let url = URL(string: base.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/api/auth/test-login") else {
+            status = "Error: bad server address"
+            return
+        }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        do {
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            guard let http = resp as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+            guard (200 ..< 300).contains(http.statusCode) else {
+                status = http.statusCode == 404 ? "Error: test login is off on this server" : "Error: HTTP \(http.statusCode)"
+                return
+            }
+            let body = try GlucoseMonitorAPI.jsonDecoder().decode(GlucoseMonitorAPI.AuthResponseBody.self, from: data)
+            GlucoseMonitorAPI.storeBackendBaseURL(base)
+            GlucoseMonitorAPI.storeSessionTokens(accessToken: body.accessToken, refreshToken: body.refreshToken)
+            await MainActor.run {
+                appState.checkAuthentication()
+                appState.didSignIn()
+            }
+        } catch {
+            status = "Error: \(error.localizedDescription)"
+        }
+    }
+    #endif
 
     private func signIn() async {
         isBusy = true

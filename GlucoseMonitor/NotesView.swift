@@ -203,6 +203,8 @@ struct EditNoteSheet: View {
     @State private var activityKind: BackendAPI.ActivityKind
     @State private var activityIntensity: BackendAPI.ActivityIntensityLevel
     @State private var durationMin: Int
+    @State private var insulin: Double      // pre-bolus notes edit only this (steps of 0.5 U)
+    @State private var insulinKind: String  // "Pre-bolus" or "Correction"
     @State private var isSaving = false
     @State private var isDeleting = false
     @State private var confirmDelete = false
@@ -214,6 +216,16 @@ struct EditNoteSheet: View {
     @State private var photoFailed = false
     /// Grams as the sheet opened; untouched ones are not written back.
     private let initialGrams: [Int]
+
+    /// Insulin logged without food (pre-bolus or correction): the dose and the time since it was taken.
+    private var isInsulinOnly: Bool {
+        guard !note.isActivity, !note.isLongActing, note.carbs <= 0, note.insulin > 0 else { return false }
+        let m = note.meal.lowercased()
+        return m == "pre-bolus" || m == "prebolus" || m == "correction"
+    }
+
+    /// A correction also shows how much of its dose is still active; follows the type picked above.
+    private var isCorrection: Bool { insulinKind == "Correction" }
 
     init(note: BackendAPI.GlucoseNote, onSave: @escaping (BackendAPI.UpdateNoteBody) async -> Void) {
         self.note = note
@@ -247,6 +259,8 @@ struct EditNoteSheet: View {
         _activityKind = State(initialValue: kind)
         _activityIntensity = State(initialValue: intensity)
         _durationMin = State(initialValue: min(240, max(5, note.durationMin ?? 30)))
+        _insulin = State(initialValue: note.insulin)
+        _insulinKind = State(initialValue: note.meal.lowercased() == "correction" ? "Correction" : "Pre-bolus")
     }
 
     var body: some View {
@@ -266,6 +280,8 @@ struct EditNoteSheet: View {
                         .listRowBackground(DashboardTheme.card)
                     }
                     .dashboardList()
+                } else if isInsulinOnly {
+                    preBolusCards
                 } else {
                     mealCards
                 }
@@ -341,6 +357,109 @@ struct EditNoteSheet: View {
         .background(DashboardTheme.background.ignoresSafeArea())
     }
 
+    /// What is left of this dose now, on the user's rapid-insulin curve (the one the dashboard IOB uses).
+    private var insulinOnBoardCard: some View {
+        let rapid = appState.insulinPrefs?.rapidInsulin
+        return VStack(spacing: 6) {
+            Text("Insulin on board").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, alignment: .leading)
+            TimelineView(.periodic(from: .now, by: 30)) { context in
+                let minutes = max(0, context.date.timeIntervalSince(note.timestamp ?? context.date) / 60)
+                let left = InsulinCurve.remaining(units: insulin, minutesAgo: minutes,
+                                                  diaHours: rapid?.diaHours ?? InsulinCurve.defaultDiaHours,
+                                                  peakMinutes: Double(rapid?.peakMinutes ?? Int(InsulinCurve.defaultPeakMinutes)))
+                VStack(spacing: 2) {
+                    Text(String(format: "%.2f U", left))
+                        .font(.system(size: 30, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(Color(red: 0.35, green: 0.45, blue: 0.95))
+                    Text(String(format: "of %.1f U", insulin)).font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .padding(12)
+        .dashboardCard()
+    }
+
+    /// Where the dose went in; opens the body map as the next page.
+    private var injectionSiteRow: some View {
+        let current = appState.notes.first { $0.id == note.id } ?? note
+        return NavigationLink {
+            InjectionSitePickerSheet(note: current, embedded: true)
+        } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Label("Injection site", systemImage: "figure.arms.open")
+                        .font(.subheadline.weight(.semibold))
+                    Text(InjectionZone.label(for: current.siteZone) ?? "Not set")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                if let zone = InjectionZone.all.first(where: { $0.code == current.siteZone }) {
+                    BodyMapView(view: zone.view, sites: nil, selected: zone.code, onPick: { _ in })
+                        .frame(width: 52)
+                        .allowsHitTesting(false)
+                }
+                Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.tertiary)
+            }
+            .padding(12)
+            .contentShape(Rectangle())
+            .dashboardCard()
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var preBolusCards: some View {
+        ScrollView {
+            VStack(spacing: 12) {
+                Picker("Type", selection: $insulinKind) {
+                    Text("Pre-bolus").tag("Pre-bolus")
+                    Text("Correction").tag("Correction")
+                }
+                .pickerStyle(.segmented)
+                VStack(spacing: 8) {
+                    Text("Insulin").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, alignment: .leading)
+                    MiniStepper(label: "Insulin", text: String(format: "%.1f", insulin), unit: "U",
+                                canDecrease: insulin > 0.5, canIncrease: insulin < 30,
+                                onDecrease: { insulin = max(0.5, insulin - 0.5) },
+                                onIncrease: { insulin = min(30, insulin + 0.5) },
+                                compact: true)
+                }
+                .padding(12)
+                .dashboardCard()
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    if isCorrection || PreBolusTimer.isRunning(note, in: appState.notes, now: context.date) {
+                        let elapsed = max(0, Int(context.date.timeIntervalSince(note.timestamp ?? context.date)))
+                        VStack(spacing: 4) {
+                            Text("Since the dose").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, alignment: .leading)
+                            Text(String(format: "%d:%02d", elapsed / 60, elapsed % 60))
+                                .font(.system(size: 30, weight: .semibold, design: .rounded))
+                                .monospacedDigit()
+                                .frame(maxWidth: .infinity)
+                        }
+                        .padding(12)
+                        .dashboardCard()
+                    }
+                }
+                if isCorrection { insulinOnBoardCard }
+                injectionSiteRow
+                Button(role: .destructive) { confirmDelete = true } label: {
+                    deleteLabel
+                        .foregroundStyle(.red)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 16)
+                        .background(Color.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 16))
+                        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.red.opacity(0.35)))
+                }
+                .buttonStyle(.plain)
+                .disabled(isSaving || isDeleting)
+            }
+            .padding()
+        }
+        .background(DashboardTheme.background.ignoresSafeArea())
+    }
+
     @ViewBuilder
     private var deleteLabel: some View {
         if isDeleting {
@@ -358,7 +477,8 @@ struct EditNoteSheet: View {
                                          onLibrary: { pickPhoto(.photoLibrary) })
             } label: { photoTile }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Change photo")
+                .disabled(hasPhoto)   // a saved photo stays as it was taken
+                .accessibilityLabel(hasPhoto ? "Meal photo" : "Add photo")
             VStack(alignment: .leading, spacing: 6) {
                 TextField("What did you eat?", text: $descriptionText, axis: .vertical)
                     .lineLimit(1...5)
@@ -383,6 +503,8 @@ struct EditNoteSheet: View {
         }
     }
 
+    private var hasPhoto: Bool { !(note.photoUrl ?? "").isEmpty }
+
     private var photoTile: some View {
         ZStack(alignment: .bottom) {
             if let newPhoto {
@@ -393,12 +515,14 @@ struct EditNoteSheet: View {
                 Color.secondary.opacity(0.18)
                     .overlay(Image(systemName: "photo").font(.title2).foregroundStyle(.secondary))
             }
-            Label(note.photoUrl == nil && newPhoto == nil ? "Add photo" : "Tap to change", systemImage: "camera.fill")
-                .font(.caption2)
-                .foregroundStyle(.white)
-                .padding(.horizontal, 8).padding(.vertical, 4)
-                .background(Color.black.opacity(0.55), in: Capsule())
-                .padding(.bottom, 6)
+            if !hasPhoto {
+                Label(newPhoto == nil ? "Add photo" : "Tap to change", systemImage: "camera.fill")
+                    .font(.caption2)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .background(Color.black.opacity(0.55), in: Capsule())
+                    .padding(.bottom, 6)
+            }
         }
         .frame(width: 120, height: 120)
         .clipShape(RoundedRectangle(cornerRadius: 12))
@@ -470,6 +594,13 @@ struct EditNoteSheet: View {
                     intensity: activityIntensity.rawValue,
                     durationMin: durationMin
                 )
+            } else if isInsulinOnly {
+                body = BackendAPI.UpdateNoteBody(
+                    timestamp: nil,
+                    carbs: nil,
+                    insulin: insulin == note.insulin ? nil : insulin,
+                    meal: insulinKind,
+                    comment: nil)
             } else {
                 // The stored profile holds more than these numbers, so only a real change replaces it.
                 let changed = [carbs, protein, fat, fiber] != initialGrams
@@ -533,12 +664,13 @@ private struct MiniStepper: View {
     let canIncrease: Bool
     let onDecrease: () -> Void
     let onIncrease: () -> Void
+    var compact = false
 
     var body: some View {
         HStack(spacing: 12) {
             button("minus", "Less", enabled: canDecrease, action: onDecrease)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(text).font(.system(size: 40, weight: .semibold, design: .rounded)).monospacedDigit()
+                Text(text).font(.system(size: compact ? 28 : 40, weight: .semibold, design: .rounded)).monospacedDigit()
                 Text(unit).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity)
@@ -553,7 +685,7 @@ private struct MiniStepper: View {
             Image(systemName: icon)
                 .font(.title3.weight(.bold))
                 .foregroundStyle(enabled ? DashboardTheme.line : Color.secondary)
-                .frame(width: 64, height: 50)
+                .frame(width: compact ? 48 : 64, height: compact ? 38 : 50)
                 .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.secondary.opacity(0.4)))
                 .contentShape(Rectangle())
         }
@@ -713,5 +845,28 @@ struct ActivityNoteSheet: View {
             await appState.logActivity(kind: kind, intensity: intensity, durationMin: durationMin, at: startTime)
             dismiss()
         }
+    }
+}
+
+// MARK: - Insulin curve
+
+/// Insulin still active from one dose: the server's OpenAPS exponential curve (InsulinCalculatorService),
+/// so a note's remainder matches the dashboard's insulin on board.
+enum InsulinCurve {
+    static let defaultDiaHours = 4.0
+    static let defaultPeakMinutes = 55.0
+
+    static func remaining(units: Double, minutesAgo: Double, diaHours: Double, peakMinutes: Double) -> Double {
+        let end = diaHours * 60
+        guard units > 0, diaHours > 0, peakMinutes > 0, minutesAgo >= 0, minutesAgo < end else { return 0 }
+        let denom = 1 - 2 * peakMinutes / end
+        guard abs(denom) >= 1e-5 else { return units * max(0, 1 - minutesAgo / end) }
+        let tau = peakMinutes * (1 - peakMinutes / end) / denom
+        let a = 2 * tau / end
+        let s = 1 / (1 - a + (1 + a) * exp(-end / tau))
+        let bracket = (minutesAgo * minutesAgo / (tau * end * (1 - a)) - minutesAgo / tau - 1) * exp(-minutesAgo / tau) + 1
+        let value = units * (1 - s * (1 - a) * bracket)
+        guard value.isFinite else { return units * max(0, 1 - minutesAgo / end) }
+        return max(0, min(units, value))
     }
 }
