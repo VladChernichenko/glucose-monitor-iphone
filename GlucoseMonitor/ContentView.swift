@@ -39,7 +39,9 @@ struct ContentView: View {
         // (`reservesTabBarSpace()`) so its last item can always be scrolled clear of the bar.
         SwipePager(selection: $selectedTab, dragFraction: $swipeFraction, pageCount: Self.tabItems.count) { index in
             page(index)
-                .environment(\.tabBarInset, keyboardVisible ? 0 : tabBarHeight)
+                // Only the chat gives the space back while the keyboard is up (its input sits on the keyboard);
+                // the other pages keep it, so a sheet's keyboard never leaves their last row under the bar.
+                .environment(\.tabBarInset, keyboardVisible && index == Self.chatTab ? 0 : tabBarHeight)
         }
         .ignoresSafeArea(.container, edges: .bottom)
         .overlay(alignment: .bottom) {
@@ -52,7 +54,8 @@ struct ContentView: View {
                     })
             }
         }
-        .onPreferenceChange(TabBarHeightKey.self) { tabBarHeight = $0 }
+        // A hidden bar reports 0; keep the last measured height instead of collapsing the reserved space.
+        .onPreferenceChange(TabBarHeightKey.self) { if $0 > 0 { tabBarHeight = $0 } }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
             keyboardVisible = true
         }
@@ -555,7 +558,8 @@ struct DashboardView: View {
             }
             .sheet(item: $noteToEdit) { note in
                 if note.isLongActing {
-                    LongActingInsulinSheet(insulinName: note.meal, editing: note)
+                    LongActingInsulinSheet(insulinName: note.meal, editing: note,
+                                           readOnly: !NoteEditPolicy.canEdit(note, now: Date()))
                         .environmentObject(appState)
                 } else {
                     EditNoteSheet(note: note) { body in

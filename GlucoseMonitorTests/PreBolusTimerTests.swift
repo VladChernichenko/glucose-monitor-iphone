@@ -197,4 +197,10 @@ final class PreBolusTimerTests: XCTestCase {
         let old = makeNote(meal: "Pre-bolus", insulin: 3, carbs: 0, at: now.addingTimeInterval(-3 * 3600))
         XCTAssertFalse(PreBolusTimer.isRunning(old, in: [old], now: now))
     }
+
+    func testNotesAreEditableForThirtyMinutesOnly() {
+        let now = Date()
+        XCTAssertTrue(NoteEditPolicy.canEdit(makeNote(meal: "Lunch", insulin: 0, carbs: 40, at: now.addingTimeInterval(-29 * 60)), now: now))
+        XCTAssertFalse(NoteEditPolicy.canEdit(makeNote(meal: "Lunch", insulin: 0, carbs: 40, at: now.addingTimeInterval(-31 * 60)), now: now))
+    }
 }
