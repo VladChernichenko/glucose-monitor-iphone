@@ -217,6 +217,7 @@ struct SettingsView: View {
     @State private var settingsLoadFailed = false
     @AppStorage(AppTheme.key) private var appTheme = AppTheme.system.rawValue
     @AppStorage(LiveGlucoseActivity.enabledKey) private var liveActivityOn = true
+    @AppStorage(QuietDataAlert.enabledKey) private var quietAlertOn = true
     @State private var backendAnswers: Bool?
     @State private var accountName = ""
     @State private var avatar: UIImage?
@@ -369,6 +370,14 @@ struct SettingsView: View {
                             SettingsHeader(title: "Lock Screen")
                         } footer: {
                             Text("Shows the reading and chart under the clock. It updates whenever the app refreshes, so open the app to start it.")
+                        }
+                        .listRowBackground(DashboardTheme.card)
+
+                        Section {
+                            Toggle("No-data alert", isOn: $quietAlertOn)
+                                .onChange(of: quietAlertOn) { QuietDataAlert.setEnabled($0) }
+                        } footer: {
+                            Text("A notification when no new reading arrives for 10 minutes. It is based on the last reading the app saw, so it can come late if the app has not refreshed.")
                         }
                         .listRowBackground(DashboardTheme.card)
                     }

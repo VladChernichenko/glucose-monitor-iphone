@@ -486,6 +486,8 @@ struct DashboardView: View {
                                 Color.clear.frame(height: 0).id("dashboardTop")
                                 if appState.libreDataStale && scenePhase == .active {
                                     libreStaleBanner
+                                } else if scenePhase == .active {
+                                    quietCgmNotice
                                 }
                                 // Re-evaluated on a timer so an expired dose strip leaves without waiting for a refresh.
                                 TimelineView(.periodic(from: .now, by: 15)) { context in
@@ -730,6 +732,31 @@ struct DashboardView: View {
         }
     }
 
+    /// 10 minutes without a new reading, before the backend calls the data stale (15): the sensor phone's
+    /// Libre app most likely has not uploaded. Values and forecast stay visible.
+    private var quietCgmNotice: some View {
+        TimelineView(.periodic(from: .now, by: 30)) { context in
+            if let minutes = AppState.quietMinutes(lastReading: appState.currentReading?.timestamp, now: context.date) {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "clock.badge.exclamationmark.fill").foregroundStyle(.yellow)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("No current glucose data").font(.subheadline.bold())
+                        Text(appState.dataSource == "libre"
+                             ? "Last reading \(minutes) min ago. Values are hidden until new data arrives. Open the Libre app on the sensor phone so it uploads."
+                             : "Last reading \(minutes) min ago. Values are hidden until new data arrives. Check the sensor and the connection.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding()
+                .background(Color.yellow.opacity(0.10))
+                .clipShape(RoundedRectangle(cornerRadius: 14))
+                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.yellow.opacity(0.4), lineWidth: 1))
+            }
+        }
+    }
+
     private func libreStaleBannerBody(_ cause: LibreStaleCause) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: cause.needsSettings ? "lock.trianglebadge.exclamationmark.fill" : "exclamationmark.triangle.fill")
@@ -777,11 +804,14 @@ struct DashboardView: View {
             } else if appState.currentGlucoseSource?.isManual != true, let r = appState.currentReading, let v = r.value {
                 let displayUnit = appState.preferredGlucoseUnit
                 let displayValue = convertGlucose(v, from: r.unit, to: displayUnit)
+                // No current reading for any reason (stale source, silent sensor, no connection): dashes, never an old value.
+                let hideCurrent = appState.libreDataStale
+                    || AppState.quietMinutes(lastReading: r.timestamp, now: date) != nil
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .top, spacing: 14) {
                         VStack(alignment: .leading, spacing: 8) {
                             glucosePredictionHeadline(current: displayValue, unit: displayUnit, calc: forecastCalc, trendArrow: r.trendArrow, expanded: showExtendedForecast,
-                                                      hideValues: appState.libreDataStale,
+                                                      hideValues: hideCurrent,
                                                       hideForecast: appState.forecastHiddenAsUnreliable)
                                 .minimumScaleFactor(0.55)
                                 .lineLimit(1)
@@ -792,10 +822,10 @@ struct DashboardView: View {
                                 }
 
                             HStack(alignment: .center, spacing: 10) {
-                                if let status = r.status, !appState.libreDataStale {
+                                if let status = r.status, !hideCurrent {
                                     statusBadge(status)
                                 }
-                                if !appState.libreDataStale, let arrow = r.trendArrow,
+                                if !hideCurrent, let arrow = r.trendArrow,
                                    let word = DashboardTheme.trendWord(arrow) {
                                     Text("\(arrow) \(word)")
                                         .font(.caption)
