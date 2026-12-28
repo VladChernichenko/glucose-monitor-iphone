@@ -182,7 +182,7 @@ struct LoggedRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
             Image(systemName: entry.undone ? "arrow.uturn.backward.circle" : "checkmark.circle.fill")
-                .foregroundStyle(entry.undone ? Color.secondary : Color.green)
+                .foregroundStyle(entry.undone ? Color.secondary : DashboardTheme.good)
             Text(ChatFormatting.loggedSummary(entry.summary, forecastMin: entry.forecastMin, unit: displayUnit))
                 .font(.subheadline)
                 .strikethrough(entry.undone)
@@ -197,8 +197,9 @@ struct LoggedRow: View {
                     .disabled(entry.undoMessageId == nil)
             }
         }
-        .padding(10)
-        .background(Color.green.opacity(entry.undone ? 0.04 : 0.10), in: RoundedRectangle(cornerRadius: 12))
+        .padding(12)
+        .background(DashboardTheme.bubble, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(DashboardTheme.border, lineWidth: 1.5))
     }
 }
 

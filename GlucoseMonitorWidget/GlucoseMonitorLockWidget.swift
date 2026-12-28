@@ -228,6 +228,7 @@ struct GlucoseMonitorLockWidgetBundle: WidgetBundle {
     var body: some Widget {
         GlucoseLockScreenWidget()
         GlucoseHighContrastWidget()
+        GlucoseLiveActivity()
     }
 }
 

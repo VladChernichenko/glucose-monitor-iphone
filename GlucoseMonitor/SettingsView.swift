@@ -216,6 +216,7 @@ struct SettingsView: View {
     @State private var settingsLoaded = false
     @State private var settingsLoadFailed = false
     @AppStorage(AppTheme.key) private var appTheme = AppTheme.system.rawValue
+    @AppStorage(LiveGlucoseActivity.enabledKey) private var liveActivityOn = true
     @State private var backendAnswers: Bool?
     @State private var accountName = ""
     @State private var avatar: UIImage?
@@ -359,6 +360,18 @@ struct SettingsView: View {
                         SettingsHeader(title: "Appearance")
                     }
                     .listRowBackground(DashboardTheme.card)
+
+                    if appState.isAuthenticated {
+                        Section {
+                            Toggle("Live glucose card", isOn: $liveActivityOn)
+                                .onChange(of: liveActivityOn) { LiveGlucoseActivity.setEnabled($0) }
+                        } header: {
+                            SettingsHeader(title: "Lock Screen")
+                        } footer: {
+                            Text("Shows the reading and chart under the clock. It updates whenever the app refreshes, so open the app to start it.")
+                        }
+                        .listRowBackground(DashboardTheme.card)
+                    }
 
                     if appState.isAuthenticated {
                         Section {

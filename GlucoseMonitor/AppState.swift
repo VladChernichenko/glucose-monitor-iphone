@@ -227,6 +227,7 @@ final class AppState: ObservableObject {
         sensorInfo = nil
         clearEventPromptState()
         GlucoseMonitorAPI.sharedDefaults().removeObject(forKey: LockScreenWidgetSnapshot.storageKey)
+        LiveGlucoseActivity.end()
         DashboardCache.clear()
         ChatHistoryCache.clear()
         if let widget = WidgetSession.take() {
@@ -570,6 +571,7 @@ final class AppState: ObservableObject {
         )
         snap.save()
         reloadWidgetTimelines()
+        LiveGlucoseActivity.sync(snap)
         if isAuthenticated {
             Task { await WidgetSession.ensure() }
         }
