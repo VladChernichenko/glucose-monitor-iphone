@@ -368,6 +368,28 @@ final class ChatViewModelTests: XCTestCase {
         XCTAssertTrue(vm.heldFollowUpIds.isEmpty)
     }
 
+    func testDoseQuestionClosesOnceAnsweredOrTheChatMovedOn() async {
+        let fake = FakeAssistantService()
+        fake.scriptedEvents = [
+            .logged(BackendAPI.AssistantLogged(noteIds: ["n1"], summary: "Logged 2 U.", iob: 2, forecastMin: nil,
+                                               followUp: "ASK_PURPOSE")),
+            .done(BackendAPI.AssistantDone(userMessageId: "u1", assistantMessageId: "a1", intent: "quick_log")),
+        ]
+        let vm = makeVM(fake)
+        await vm.send(text: "2u", photoJPEG: nil)
+        let loggedId = vm.items[1].id
+        XCTAssertTrue(vm.followUpIsOpen(loggedId))
+
+        vm.markFollowUpAnswered(loggedId)
+        XCTAssertFalse(vm.followUpIsOpen(loggedId))
+
+        let second = makeVM(fake)
+        await second.send(text: "2u", photoJPEG: nil)
+        let id = second.items[1].id
+        await second.send(text: "2u", photoJPEG: nil)   // a later message: the first question is stale
+        XCTAssertFalse(second.followUpIsOpen(id))
+    }
+
     func testDoseFollowUpQuestion() {
         func question(_ followUp: String?, _ purpose: String?, undone: Bool = false) -> ChatLoggedEntry.Question? {
             ChatLoggedEntry(summary: "", forecastMin: nil, undoMessageId: nil, undone: undone,
@@ -760,6 +782,16 @@ final class ChatViewModelTests: XCTestCase {
         XCTAssertEqual(ChatFormatting.glucose(mmol: 7.9, unit: "mmol/L"), "7.9")
     }
 
+    func testLoggedSummaryDropsTheForecastClause() {
+        XCTAssertEqual(ChatFormatting.withoutForecast("Logged 3 U. IOB 5 U, lowest 7 in the next 4 h."),
+                       "Logged 3 U. IOB 5 U.")
+        XCTAssertEqual(ChatFormatting.withoutForecast("Logged 6 U + 48 g. IOB 6 U, lowest 5.8 in the next 4 h."),
+                       "Logged 6 U + 48 g. IOB 6 U.")
+        XCTAssertEqual(ChatFormatting.withoutForecast("Записано 5 ед. IOB 5 ед, минимум 5.8 в ближайшие 4 ч."),
+                       "Записано 5 ед. IOB 5 ед.")
+        XCTAssertEqual(ChatFormatting.withoutForecast("Logged 5 U. IOB 5 U."), "Logged 5 U. IOB 5 U.")
+    }
+
     func testLoggedSummaryForecastMinConvertedToMgdl() {
         let en = "Logged 5 U + 50 g. IOB 5.3 U, lowest 5.8 in the next 4 h."
         XCTAssertEqual(ChatFormatting.loggedSummary(en, forecastMin: 5.8, unit: "mg/dL"),
@@ -775,5 +807,13 @@ final class ChatViewModelTests: XCTestCase {
     func testHeaderIobCobLine() {
         XCTAssertEqual(ChatFormatting.iobCob(iob: 4.12, cob: 32.4), "IOB 4.1 U · COB 32 g")
         XCTAssertEqual(ChatFormatting.iobCob(iob: nil, cob: nil), "IOB -- · COB --")
+    }
+
+    func testInsulinCurveMatchesTheServer() {
+        // Server values for 4 U on a 4 h / 55 min curve (InsulinCalculatorService.iobOpenApsExponential).
+        XCTAssertEqual(InsulinCurve.remaining(units: 4, minutesAgo: 0, diaHours: 4, peakMinutes: 55), 4, accuracy: 0.001)
+        XCTAssertEqual(InsulinCurve.remaining(units: 4, minutesAgo: 30, diaHours: 4, peakMinutes: 55), 3.5053, accuracy: 0.001)
+        XCTAssertEqual(InsulinCurve.remaining(units: 4, minutesAgo: 120, diaHours: 4, peakMinutes: 55), 0.9574, accuracy: 0.001)
+        XCTAssertEqual(InsulinCurve.remaining(units: 4, minutesAgo: 240, diaHours: 4, peakMinutes: 55), 0)
     }
 }

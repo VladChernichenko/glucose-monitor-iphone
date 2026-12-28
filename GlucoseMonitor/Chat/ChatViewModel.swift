@@ -30,6 +30,8 @@ final class ChatViewModel: ObservableObject {
     @Published private(set) var busyPurposeIds: Set<String> = []
     /// Logged rows whose question waits for the injection-site step to finish.
     @Published private(set) var heldFollowUpIds: Set<String> = []
+    /// Logged rows whose question was answered here (a button was pressed); it is not asked again.
+    @Published private(set) var answeredFollowUpIds: Set<String> = []
     /// Removal cards with a Remove in flight; their buttons are disabled (double-tap protection).
     @Published private(set) var busyRemovalIds: Set<String> = []
 
@@ -464,6 +466,19 @@ final class ChatViewModel: ObservableObject {
 
     // MARK: Dose purpose
 
+    /// A question under a log is worth showing only while it can still be answered: not after a button was
+    /// pressed, and not once the user has written anything after it (the conversation moved on).
+    func followUpIsOpen(_ itemId: String) -> Bool {
+        guard !answeredFollowUpIds.contains(itemId), let i = index(of: itemId),
+              case .logged(let entry) = items[i].kind,
+              let question = entry.question, question != .correctionSaved else { return false }
+        return !items[(i + 1)...].contains { if case .user = $0.kind { return true } else { return false } }
+    }
+
+    func markFollowUpAnswered(_ itemId: String) {
+        answeredFollowUpIds.insert(itemId)
+    }
+
     func revealFollowUps() {
         heldFollowUpIds.removeAll()
     }
@@ -479,6 +494,7 @@ final class ChatViewModel: ObservableObject {
             if let j = index(of: itemId), case .logged(var current) = items[j].kind {
                 current.purpose = purpose
                 items[j].kind = .logged(current)
+                if purpose == "CORRECTION" { answeredFollowUpIds.insert(itemId) }
             }
             onNotesChanged?()
         } catch {

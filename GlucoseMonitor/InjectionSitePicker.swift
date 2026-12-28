@@ -65,6 +65,8 @@ struct InjectionSitePickerSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     let note: BackendAPI.GlucoseNote
+    /// Pushed inside another navigation stack (the note editor) instead of shown as its own sheet.
+    var embedded = false
 
     @State private var sites: BackendAPI.InjectionSites?
     @State private var selected: String?
@@ -79,7 +81,15 @@ struct InjectionSitePickerSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
+        if embedded {
+            content
+        } else {
+            NavigationStack { content }
+        }
+    }
+
+    private var content: some View {
+        Group {
             ScrollView {
                 VStack(spacing: 14) {
                     Label(doseLine, systemImage: "syringe.fill")
@@ -128,7 +138,13 @@ struct InjectionSitePickerSheet: View {
             .navigationTitle("Where did you inject?")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Skip") { dismiss() } }
+                if !embedded {
+                    ToolbarItem(placement: .confirmationAction) { Button("Skip") { dismiss() } }
+                }
+            }
+            .onAppear {
+                // Show where this dose already went; saving again just confirms or changes it.
+                if selected == nil, let zone = note.siteZone, zone != InjectionZone.unknown { selected = zone }
             }
             .task { sites = try? await BackendAPI.fetchInjectionSites(rapid: !note.isLongActing) }
         }

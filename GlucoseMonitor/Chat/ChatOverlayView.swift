@@ -215,11 +215,11 @@ struct ChatOverlayView: View {
                                        prompt: promptActions,
                                        mealPlan: mealPlanActions,
                                        proposal: proposalActions,
-                                       followUp: model.heldFollowUpIds.contains(item.id) ? nil : DoseFollowUpActions(
+                                       followUp: model.heldFollowUpIds.contains(item.id) || !model.followUpIsOpen(item.id) ? nil : DoseFollowUpActions(
                                            isBusy: model.busyPurposeIds.contains(item.id),
                                            onPurpose: { p in Task { await model.setDosePurpose(itemId: item.id, purpose: p) } },
-                                           onTakePhoto: { pickFoodPhoto(second: false) },
-                                           onWrite: { inputFocused = true }),
+                                           onTakePhoto: { model.markFollowUpAnswered(item.id); pickFoodPhoto(second: false) },
+                                           onWrite: { model.markFollowUpAnswered(item.id); inputFocused = true }),
                                        removal: removalActions,
                                        sickMode: sickActions,
                                        sentPhoto: model.sentPhotos[item.id])

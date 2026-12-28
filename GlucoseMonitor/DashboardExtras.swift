@@ -326,6 +326,18 @@ enum PreBolusTimer {
         return (true, String(format: "%d:%02d", minutes, seconds))
     }
 
+    /// Whether the dashboard still runs its timer for this very pre-bolus: it is the latest one, no meal
+    /// followed it and under 2 h have passed. A closed pre-bolus shows no timer anywhere.
+    static func isRunning(_ note: BackendAPI.GlucoseNote, in notes: [BackendAPI.GlucoseNote], now: Date) -> Bool {
+        guard let at = note.timestamp else { return false }
+        let newerPreBolus = notes.contains {
+            guard let t = $0.timestamp, t > at, $0.insulin > 0 else { return false }
+            let m = $0.meal.lowercased()
+            return m == "pre-bolus" || m == "prebolus"
+        }
+        return !newerPreBolus && state(notes: notes, now: now).visible
+    }
+
     /// Remaining pre-bolus wait as "mm:ss" (the chat plan card's countdown); nil once `until` is reached.
     static func countdownLabel(until: Date, now: Date) -> String? {
         let remaining = Int(until.timeIntervalSince(now).rounded(.up))
