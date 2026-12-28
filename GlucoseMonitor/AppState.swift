@@ -259,6 +259,15 @@ final class AppState: ObservableObject {
 
     /// The CGM counts as silent once its newest reading is older than this.
     static let cgmSilenceThreshold: TimeInterval = 15 * 60
+    /// The dashboard warns, without hiding anything yet, once the newest reading is this old.
+    static let cgmQuietNoticeAfter: TimeInterval = 10 * 60
+
+    /// Minutes since the newest reading when it is time for the early "no new data" notice; nil before that.
+    static func quietMinutes(lastReading: Date?, now: Date) -> Int? {
+        guard let last = lastReading else { return nil }
+        let age = now.timeIntervalSince(last)
+        return age >= cgmQuietNoticeAfter ? Int(age / 60) : nil
+    }
     /// A logged glucometer value is considered for "now" only within this window.
     static let manualGlucoseWindow: TimeInterval = 4 * 3600
 
@@ -566,10 +575,13 @@ final class AppState: ObservableObject {
             twoHourPredictionMmol: forecastHiddenAsUnreliable || calculations?.forecastReaches(120) == false
                 ? nil : calculations?.twoHourPrediction,
             chartPoints: Array(chart),
-            dataStale: libreDataStale,
+            // Stale for any reason, or silent for 10 minutes: the widgets show dashes too.
+            dataStale: libreDataStale
+                || Self.quietMinutes(lastReading: currentReading?.timestamp, now: Date()) != nil,
             status: currentReading?.status
         )
         snap.save()
+        QuietDataAlert.update(lastReading: currentReading?.timestamp)
         reloadWidgetTimelines()
         LiveGlucoseActivity.sync(snap)
         if isAuthenticated {

@@ -203,4 +203,23 @@ final class PreBolusTimerTests: XCTestCase {
         XCTAssertTrue(NoteEditPolicy.canEdit(makeNote(meal: "Lunch", insulin: 0, carbs: 40, at: now.addingTimeInterval(-29 * 60)), now: now))
         XCTAssertFalse(NoteEditPolicy.canEdit(makeNote(meal: "Lunch", insulin: 0, carbs: 40, at: now.addingTimeInterval(-31 * 60)), now: now))
     }
+
+    @MainActor
+    func testQuietNoticeStartsAtTenMinutes() {
+        let now = Date()
+        XCTAssertNil(AppState.quietMinutes(lastReading: now.addingTimeInterval(-9 * 60), now: now))
+        XCTAssertEqual(AppState.quietMinutes(lastReading: now.addingTimeInterval(-10 * 60), now: now), 10)
+        XCTAssertEqual(AppState.quietMinutes(lastReading: now.addingTimeInterval(-14 * 60 - 30), now: now), 14)
+        XCTAssertNil(AppState.quietMinutes(lastReading: nil, now: now))
+    }
+
+    @MainActor
+    func testQuietAlertFiresTenMinutesAfterTheLastReading() {
+        let now = Date()
+        let delay = QuietDataAlert.fireDelay(lastReading: now.addingTimeInterval(-4 * 60), now: now, appActive: false)
+        XCTAssertEqual(delay ?? 0, 6 * 60, accuracy: 0.5)
+        // Already silent: posted at once for a user who is away, skipped for one looking at the banner.
+        XCTAssertEqual(QuietDataAlert.fireDelay(lastReading: now.addingTimeInterval(-12 * 60), now: now, appActive: false), 1)
+        XCTAssertNil(QuietDataAlert.fireDelay(lastReading: now.addingTimeInterval(-12 * 60), now: now, appActive: true))
+    }
 }
