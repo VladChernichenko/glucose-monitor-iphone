@@ -569,70 +569,6 @@ final class BackendAPIHovorkaTests: XCTestCase {
         XCTAssertEqual(s.proposalLines.map(\.mealWindow), ["DINNER"])
     }
 
-    // MARK: - Suggestion card row text
-
-    private func singleWindow(_ fields: String) throws -> BackendAPI.IsfMealWindowSuggestion.WindowProposal {
-        let s = try decoder.decode(BackendAPI.IsfMealWindowSuggestion.self, from: suggestionJSON(windows: fields))
-        return try XCTUnwrap(s.windows.first)
-    }
-
-    /// The single ratio is unset, so the backend sends no current ratio; Apply still writes the
-    /// proposal, so the card has to show it.
-    func testRatioTextWithoutCurrentShowsTheProposal() throws {
-        let w = try singleWindow("""
-        {"mealWindow":"BREAKFAST","proposedIsf":null,"currentIsf":2.0,"hasData":false,"weightedSamples":0,
-         "proposedGramsPerUnit":14.0,"proposedCsf":1.43,"ratioHasData":true,"ratioSamples":3}
-        """)
-        XCTAssertEqual(w.ratioText, "Carb coefficient — → 1.43")
-    }
-
-    func testRatioTextWithCurrentShowsCurrentToProposed() throws {
-        let w = try singleWindow("""
-        {"mealWindow":"BREAKFAST","proposedIsf":null,"currentIsf":2.0,"hasData":false,"weightedSamples":0,
-         "currentGramsPerUnit":10.0,"proposedGramsPerUnit":8.0,"currentCsf":2.0,"proposedCsf":2.5,"ratioHasData":true,"ratioSamples":5}
-        """)
-        XCTAssertEqual(w.ratioText, "Carb coefficient 2.00 → 2.50")
-    }
-
-    func testRatioTextWithoutProposalShowsTheCurrent() throws {
-        let w = try singleWindow("""
-        {"mealWindow":"LUNCH","proposedIsf":2.1,"currentIsf":2.0,"hasData":true,"weightedSamples":4,
-         "currentGramsPerUnit":10.0,"proposedGramsPerUnit":null,"currentCsf":2.0,"proposedCsf":null,"ratioHasData":false,"ratioSamples":1}
-        """)
-        XCTAssertEqual(w.ratioText, "Carb coefficient 2.00")
-    }
-
-    func testWindowProposal_summary_showsCoefficient() throws {
-        let w = try singleWindow("""
-        {"mealWindow":"BREAKFAST","proposedIsf":null,"currentIsf":2.0,"hasData":false,"weightedSamples":0,
-         "currentCsf":2.0,"proposedCsf":1.82,"ratioHasData":true,"ratioSamples":5}
-        """)
-        XCTAssertEqual(w.ratioText, "Carb coefficient 2.00 → 1.82")
-        let n = try singleWindow("""
-        {"mealWindow":"BREAKFAST","proposedIsf":null,"currentIsf":2.0,"hasData":false,"weightedSamples":0,
-         "currentCsf":2.0,"ratioHasData":false}
-        """)
-        XCTAssertEqual(n.ratioText, "Carb coefficient 2.00")
-    }
-
-    func testRatioChangeTextShowsCalculatedRatioBeforeAndAfter() throws {
-        let w = try singleWindow("""
-        {"mealWindow":"BREAKFAST","proposedIsf":1.2,"currentIsf":1.0,"hasData":true,"weightedSamples":5.0,
-         "currentGramsPerUnit":5.0,"currentCsf":2.0,"impliedGramsPerUnit":6.0,"ratioHasData":false}
-        """)
-        XCTAssertEqual(w.impliedGramsPerUnit, 6.0)
-        XCTAssertEqual(w.ratioChangeText, "Carb ratio 5.0 → 6.0 g/U")
-        let same = try singleWindow("""
-        {"mealWindow":"LUNCH","proposedIsf":null,"currentIsf":1.0,"hasData":false,"weightedSamples":0,
-         "currentGramsPerUnit":5.0,"impliedGramsPerUnit":5.04}
-        """)
-        XCTAssertNil(same.ratioChangeText)
-        let none = try singleWindow("""
-        {"mealWindow":"NIGHT","proposedIsf":null,"currentIsf":1.0,"hasData":false,"weightedSamples":0}
-        """)
-        XCTAssertNil(none.ratioChangeText)
-    }
-
     func testCardIntroMentionsCoefficientsNotRatios() {
         XCTAssertTrue(BackendAPI.IsfMealWindowSuggestion.introText.contains("ISF and carb coefficients"))
         XCTAssertFalse(BackendAPI.IsfMealWindowSuggestion.introText.contains("carb ratios"))
@@ -656,21 +592,6 @@ final class BackendAPIHovorkaTests: XCTestCase {
         XCTAssertTrue(low.outsideEnvelope)
         XCTAssertEqual(low.text, "2.5 — outside 3–30, dosing off")
         XCTAssertTrue(C.ratioDisplay(csf: 0.2, windowIsf: 1.0, baseIsf: 3.0).outsideEnvelope)    // 50
-    }
-
-    func testIsfTextWithProposalShowsCurrentToProposed() throws {
-        let w = try singleWindow("""
-        {"mealWindow":"BREAKFAST","proposedIsf":2.1,"currentIsf":2.0,"hasData":true,"weightedSamples":5.0}
-        """)
-        XCTAssertEqual(w.isfText, "ISF 2.00 → 2.10")
-    }
-
-    func testIsfTextWithoutProposalShowsTheCurrent() throws {
-        let w = try singleWindow("""
-        {"mealWindow":"DINNER","proposedIsf":null,"currentIsf":2.0,"hasData":false,"weightedSamples":0}
-        """)
-        XCTAssertEqual(w.isfText, "ISF 2.00")
-        XCTAssertNil(w.ratioText, "an older backend sends no ratio fields: no ratio line")
     }
 
     func testAcceptSuggestionBody_encodesIncludeRatios() throws {

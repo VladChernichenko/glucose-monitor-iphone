@@ -529,6 +529,8 @@ struct DashboardView: View {
             .reservesTabBarSpace()
             .background(DashboardTheme.background.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
+            // Applied here or on the Twin screen: the banner's proposal is gone.
+            .onChange(of: appState.coefficientsAppliedTick) { _ in isfSuggestion = nil }
             .sheet(isPresented: $showLongActing) {
                 LongActingInsulinSheet(
                     insulinName: appState.insulinPrefs?.longActingInsulin.displayName ?? "Long-acting insulin"
@@ -619,33 +621,7 @@ struct DashboardView: View {
             Text(BackendAPI.IsfMealWindowSuggestion.introText)
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            ForEach(suggestion.allWindowsOrdered) { w in
-                HStack {
-                    Text(w.displayName)
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle((w.hasIsfProposal || w.hasRatioProposal) ? .primary : .tertiary)
-                    Spacer()
-                    if w.hasIsfProposal || w.hasRatioProposal || w.ratioChangeText != nil {
-                        VStack(alignment: .trailing, spacing: 2) {
-                            if let isf = w.isfText {
-                                Text(isf)
-                            }
-                            if let ratio = w.ratioText {
-                                Text(ratio)
-                            }
-                            if let change = w.ratioChangeText {
-                                Text(change)
-                            }
-                        }
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                    } else {
-                        Text("No data yet")
-                            .font(.caption)
-                            .foregroundStyle(.tertiary)
-                    }
-                }
-            }
+            CoefficientsGrid(windows: suggestion.allWindowsOrdered)
             HStack(spacing: 10) {
                 Button {
                     Task { await dismissIsfSuggestion() }
@@ -695,6 +671,8 @@ struct DashboardView: View {
         do {
             try await BackendAPI.acceptIsfMealWindowSuggestion(includeRatios: true)
             isfSuggestion = nil
+            BannerCenter.shared.show(.success, "Coefficients applied.")
+            await appState.coefficientsApplied()
         } catch {
             appState.errorMessage = "Could not apply suggestion."
         }
@@ -1141,6 +1119,11 @@ struct DashboardView: View {
         return VStack(alignment: .leading, spacing: 8) {
             Text(hidden ? "Glucose Trend" : is8h ? "Forecast (4h / 8h)" : "Forecast (4h)")
                 .font(.headline)
+            if !hidden, appState.calculations?.coefficientsVerification?.isActive(at: Date()) == true {
+                Label(BackendAPI.GlucoseCalculationsResponse.CoefficientsVerification.noteText, systemImage: "checkmark.shield")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.orange)
+            }
             if let rise = appState.calculations?.lateProteinRise, !hidden {
                 lateProteinRiseBanner(rise)
             }

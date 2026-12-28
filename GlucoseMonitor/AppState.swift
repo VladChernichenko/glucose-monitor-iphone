@@ -53,6 +53,8 @@ final class AppState: ObservableObject {
     @Published var pendingSiteNote: BackendAPI.GlucoseNote?
     /// Bumped when the injection-site step after a dose is over (picker closed, or nothing to ask).
     @Published var siteStepDoneTick = 0
+    /// Bumped when suggested coefficients are accepted, so screens holding the old ones reload.
+    @Published private(set) var coefficientsAppliedTick = 0
     /// Glycemic events for the chart's recent range (see `AppState+Glycemic.swift`).
     @Published var glycemicEvents: [BackendAPI.GlycemicEvent] = []
     /// The one event the server wants to ask about now.
@@ -635,6 +637,12 @@ final class AppState: ObservableObject {
         }
         // The chat holds its question while the picker is up; release it now if none is coming.
         if !noteIds.isEmpty, pendingSiteNote == nil { siteStepDoneTick += 1 }
+        await refreshCalculations()
+    }
+
+    /// The forecast now uses the new coefficients and carries the verification note.
+    func coefficientsApplied() async {
+        coefficientsAppliedTick += 1
         await refreshCalculations()
     }
 

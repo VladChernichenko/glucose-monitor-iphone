@@ -203,7 +203,7 @@ final class ChatViewModelTests: XCTestCase {
         await vm.loadHitRate()
         XCTAssertEqual(vm.hitRateLabel, "Twin learning")
         XCTAssertEqual(vm.hitRateAccessibilityLabel,
-                       "Twin still learning: 2 of 20 forecast checks so far, tap to see past forecasts")
+                       "Twin still learning: 2 of 20 forecast checks so far, tap to see suggested coefficients")
     }
 
     /// An older backend sends a percent from the first check and no minChecks: still "learning".
@@ -225,7 +225,7 @@ final class ChatViewModelTests: XCTestCase {
         fake.hitRate = .success(.init(hits: 15, checks: 20, percent: 75.0, minChecks: 20))
         await vm.loadHitRate()
         XCTAssertEqual(vm.hitRateLabel, "Twin 75%")
-        XCTAssertEqual(vm.hitRateAccessibilityLabel, "Twin 75% forecast accuracy, tap to see past forecasts")
+        XCTAssertEqual(vm.hitRateAccessibilityLabel, "Twin 75% forecast accuracy, tap to see suggested coefficients")
     }
 
     func testHitRateDecodesMinChecks() throws {

@@ -17,7 +17,7 @@ struct ChatOverlayView: View {
     @State private var showFoodCamera = false
     @State private var showFoodLibrary = false
     @State private var pagingEnabled = false
-    @State private var showTwinForecast = false
+    @State private var showTwin = false
     @FocusState private var inputFocused: Bool
 
     var body: some View {
@@ -55,8 +55,8 @@ struct ChatOverlayView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
             Task { await model.loadHitRate() }
         }
-        .sheet(isPresented: $showTwinForecast) {
-            NavigationStack { TwinForecastView() }
+        .sheet(isPresented: $showTwin) {
+            NavigationStack { TwinCoefficientsView(hitRate: model.hitRate) }
                 .environmentObject(appState)
         }
         .onChange(of: appState.siteStepDoneTick) { _ in model.revealFollowUps() }
@@ -179,9 +179,9 @@ struct ChatOverlayView: View {
 
     @ViewBuilder
     private var hitRatePill: some View {
-        // Opens "Forecast at each log", so it goes with the forecast.
+        // The pill states forecast accuracy, so it goes with the forecast.
         if !appState.forecastHiddenAsUnreliable, let label = model.hitRateLabel {
-            Button { showTwinForecast = true } label: {
+            Button { showTwin = true } label: {
                 Text(label)
                     .font(.caption.weight(.semibold))
                     .padding(.horizontal, 10).padding(.vertical, 4)
