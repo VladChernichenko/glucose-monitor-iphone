@@ -7,7 +7,7 @@ import WidgetKit
 struct GlucoseLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: GlucoseActivityAttributes.self) { context in
-            GlucoseActivityCard(state: context.state, initial: context.attributes.initial,
+            GlucoseActivityRoot(state: context.state, initial: context.attributes.initial,
                                 isStale: context.isStale || context.state.stale)
                 .activityBackgroundTint(GlucoseActivityFormat.background)
                 .activitySystemActionForegroundColor(.white)
@@ -37,6 +37,8 @@ struct GlucoseLiveActivity: Widget {
                     .foregroundStyle(GlucoseActivityFormat.color(state, stale: stale))
             }
         }
+        // The same card goes to the Apple Watch Smart Stack (watchOS 11), in its own small layout.
+        .supplementalActivityFamilies([.small])
     }
 }
 
@@ -205,5 +207,56 @@ struct GlucoseActivityCard: View {
             .foregroundStyle(color)
             .padding(.horizontal, 7).padding(.vertical, 3)
             .background(color.opacity(0.14), in: Capsule())
+    }
+}
+
+/// Picks the layout: the Lock Screen card, or the compact one for the Apple Watch.
+struct GlucoseActivityRoot: View {
+    let state: GlucoseActivityAttributes.ContentState
+    let initial: String
+    let isStale: Bool
+
+    var body: some View {
+        if family == .small {
+            GlucoseActivityWatchCard(state: state, isStale: isStale)
+        } else {
+            GlucoseActivityCard(state: state, initial: initial, isStale: isStale)
+        }
+    }
+
+    @Environment(\.activityFamily) private var family
+}
+
+/// The card for the Apple Watch Smart Stack: reading, age, the last hours and what is on board.
+struct GlucoseActivityWatchCard: View {
+    let state: GlucoseActivityAttributes.ContentState
+    let isStale: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(GlucoseActivityFormat.value(state, stale: isStale))
+                    .font(.system(size: 26, weight: .semibold, design: .rounded))
+                Text(GlucoseActivityFormat.arrow(state)).font(.system(size: 18, weight: .semibold))
+                Spacer(minLength: 2)
+                Text(state.readingTime, style: .timer)
+                    .font(.system(size: 12).monospacedDigit())
+                    .foregroundStyle(.white.opacity(0.7))
+                    .multilineTextAlignment(.trailing)
+            }
+            .foregroundStyle(GlucoseActivityFormat.color(state, stale: isStale))
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            GlucoseActivityChart(state: state)
+            HStack(spacing: 8) {
+                Label(state.cobGrams.map { String(format: "%.0f g", $0) } ?? "-- g", systemImage: "fork.knife")
+                    .foregroundStyle(GlucoseActivityFormat.cob)
+                Label(state.iobUnits.map { String(format: "%.1f U", $0) } ?? "-- U", systemImage: "syringe")
+                    .foregroundStyle(GlucoseActivityFormat.iob)
+            }
+            .font(.system(size: 11, weight: .semibold))
+            .lineLimit(1)
+        }
+        .padding(.horizontal, 2)
     }
 }
