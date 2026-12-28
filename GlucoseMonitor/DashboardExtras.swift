@@ -826,7 +826,6 @@ struct GlucometerSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
     @State private var isSaving = false
-    @State private var failed = false
 
     private var unit: String { GlucoseMonitorAPI.sharedDefaults().string(forKey: "glucoseUnit") ?? "mmol/L" }
     private var reading: Double? { GlucometerEntry.mmol(from: text, unit: unit) }
@@ -839,9 +838,6 @@ struct GlucometerSheet: View {
                     .frame(width: 120, height: 50)
                 Text(unit).foregroundStyle(.secondary)
             }
-            if failed {
-                Text("Could not save. Try again.").font(.footnote).foregroundStyle(.red)
-            }
             MiniWindowButtons(confirm: "Save", icon: "checkmark.circle.fill", isEnabled: reading != nil && !isSaving,
                               onCancel: { dismiss() }) {
                 guard let value = reading else { return }
@@ -849,7 +845,7 @@ struct GlucometerSheet: View {
                 Task {
                     let saved = await appState.createNote(GlucometerEntry.note(mmol: value, at: Date()))
                     isSaving = false
-                    if saved { dismiss() } else { failed = true }
+                    if saved { dismiss() } else { BannerCenter.shared.show(.error, "Could not save the reading. Try again.") }
                 }
             }
         }
@@ -858,6 +854,7 @@ struct GlucometerSheet: View {
         .background(DashboardTheme.background.ignoresSafeArea())
         .tint(DashboardTheme.line)
         .presentationDetents([.height(250)])
+        .bannerHost()
     }
 }
 

@@ -97,13 +97,6 @@ private struct SignInForm: View {
             .background(Color(.secondarySystemBackground))
             .clipShape(RoundedRectangle(cornerRadius: 10))
 
-            if !status.isEmpty {
-                Text(status)
-                    .font(.footnote)
-                    .foregroundStyle(status.hasPrefix("Error") ? .red : .green)
-                    .multilineTextAlignment(.center)
-            }
-
             Button {
                 Task { await signIn() }
             } label: {
@@ -134,6 +127,7 @@ private struct SignInForm: View {
             #endif
         }
         .padding()
+        .statusBanner(status)
         .onAppear {
             #if DEBUG
             localIP = GlucoseMonitorAPI.sharedDefaults().string(forKey: GlucoseMonitorAPI.StorageKey.localIP) ?? ""

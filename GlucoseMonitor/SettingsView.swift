@@ -806,14 +806,9 @@ private struct BackendSettingsDetailView: View {
                     Task { await signIn() }
                 }
                 .disabled(isBusy || username.isEmpty || password.isEmpty)
-
-                if !signInStatus.isEmpty {
-                    Text(signInStatus)
-                        .font(.footnote)
-                        .foregroundStyle(signInStatus.hasPrefix("OK") ? .green : .red)
-                }
             }
             .listRowBackground(DashboardTheme.card)
+            .statusBanner(signInStatus)
         }
         .dismissKeyboardOnInteraction()
         .dashboardList()
@@ -947,14 +942,9 @@ private struct DataSourceSettingsDetailView: View {
                         Task { await syncLibre() }
                     }
                     .disabled(isBusy || libreEmail.isEmpty || librePassword.isEmpty || !appState.isAuthenticated)
-
-                    if !libreStatus.isEmpty {
-                        Text(libreStatus)
-                            .font(.footnote)
-                            .foregroundStyle(libreStatus.hasPrefix("OK") ? .green : .red)
-                    }
                 }
                 .listRowBackground(DashboardTheme.card)
+                .statusBanner(libreStatus)
             }
 
             if dataSource == .nightscout {
@@ -970,14 +960,9 @@ private struct DataSourceSettingsDetailView: View {
                         Task { await saveNightscout() }
                     }
                     .disabled(isBusy || nightscoutURL.isEmpty || !appState.isAuthenticated)
-
-                    if !nightscoutStatus.isEmpty {
-                        Text(nightscoutStatus)
-                            .font(.footnote)
-                            .foregroundStyle(nightscoutStatus.hasPrefix("OK") ? .green : .red)
-                    }
                 }
                 .listRowBackground(DashboardTheme.card)
+                .statusBanner(nightscoutStatus)
             }
         }
         .dismissKeyboardOnInteraction()
@@ -1081,14 +1066,9 @@ private struct InsulinPreferencesDetailView: View {
                     Task { await saveInsulinPrefs() }
                 }
                 .disabled(isBusy || selectedRapid.isEmpty || selectedLongActing.isEmpty)
-
-                if !insulinStatus.isEmpty {
-                    Text(insulinStatus)
-                        .font(.footnote)
-                        .foregroundStyle(insulinStatus.hasPrefix("OK") ? .green : .red)
-                }
             }
             .listRowBackground(DashboardTheme.card)
+            .statusBanner(insulinStatus)
         }
         .dashboardList()
         .navigationTitle("Insulin Preferences")
