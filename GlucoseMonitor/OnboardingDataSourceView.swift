@@ -32,13 +32,6 @@ struct OnboardingDataSourceView: View {
                     nightscoutForm
                 }
 
-                if !vm.status.isEmpty {
-                    Text(vm.status)
-                        .font(.footnote)
-                        .foregroundStyle(vm.status.hasPrefix("Error") ? .red : .green)
-                        .multilineTextAlignment(.center)
-                }
-
                 Button {
                     Task {
                         if await vm.save(appState: appState) {
@@ -64,6 +57,7 @@ struct OnboardingDataSourceView: View {
             .animation(.easeInOut(duration: 0.2), value: vm.selectedSource)
         }
         .navigationTitle("Data Source")
+        .statusBanner(vm.status)
         .navigationBarTitleDisplayMode(.inline)
     }
 

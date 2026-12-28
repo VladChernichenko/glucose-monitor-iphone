@@ -816,4 +816,13 @@ final class ChatViewModelTests: XCTestCase {
         XCTAssertEqual(InsulinCurve.remaining(units: 4, minutesAgo: 120, diaHours: 4, peakMinutes: 55), 0.9574, accuracy: 0.001)
         XCTAssertEqual(InsulinCurve.remaining(units: 4, minutesAgo: 240, diaHours: 4, peakMinutes: 55), 0)
     }
+
+    func testBannerFromTheOldStatusStrings() {
+        XCTAssertEqual(Banner.fromStatus("OK: insulin preferences saved.")?.kind, .success)
+        XCTAssertEqual(Banner.fromStatus("OK: insulin preferences saved.")?.text, "Insulin preferences saved.")
+        XCTAssertEqual(Banner.fromStatus("Error: bad server address")?.kind, .error)
+        XCTAssertEqual(Banner.fromStatus("Error: bad server address")?.text, "Bad server address")
+        XCTAssertEqual(Banner.fromStatus("The Internet connection appears to be offline.")?.kind, .error)
+        XCTAssertNil(Banner.fromStatus("  "))
+    }
 }

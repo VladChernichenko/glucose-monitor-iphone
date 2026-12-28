@@ -155,7 +155,10 @@ struct ContentView: View {
         )) {
             SignInView()
                 .environmentObject(appState)
+                .bannerHost()
         }
+        .bannerHost()
+        .statusBanner(appState.errorMessage ?? "")
     }
 }
 
@@ -509,13 +512,6 @@ struct DashboardView: View {
                                     sensorAlarmsBar
                                 }
                                 quickActions
-                                if let msg = appState.errorMessage {
-                                    Text(msg)
-                                        .font(.footnote)
-                                        .foregroundColor(.red)
-                                        .multilineTextAlignment(.center)
-                                        .padding(.horizontal)
-                                }
                             }
                             .padding()
                         }

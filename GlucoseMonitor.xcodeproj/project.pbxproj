@@ -38,6 +38,7 @@
 		700000000000000000000092 /* HypoEventDecodingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000092 /* HypoEventDecodingTests.swift */; };
 		700000000000000000000093 /* HypoPromptView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000093 /* HypoPromptView.swift */; };
 		700000000000000000000C01 /* BackendAPI+InjectionSites.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000C01 /* BackendAPI+InjectionSites.swift */; };
+		70000000000000000000BA01 /* Banner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60000000000000000000BA01 /* Banner.swift */; };
 		700000000000000000000C02 /* InjectionSitePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000C02 /* InjectionSitePicker.swift */; };
 		700000000000000000000B01 /* BackendAPI+TwinForecast.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000B01 /* BackendAPI+TwinForecast.swift */; };
 		700000000000000000007D01 /* DoctorReport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000007D01 /* DoctorReport.swift */; };
@@ -257,6 +258,7 @@
 		600000000000000000000092 /* HypoEventDecodingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HypoEventDecodingTests.swift; sourceTree = "<group>"; };
 		600000000000000000000093 /* HypoPromptView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HypoPromptView.swift; sourceTree = "<group>"; };
 		600000000000000000000C01 /* BackendAPI+InjectionSites.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BackendAPI+InjectionSites.swift"; sourceTree = "<group>"; };
+		60000000000000000000BA01 /* Banner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Banner.swift"; sourceTree = "<group>"; };
 		600000000000000000000C02 /* InjectionSitePicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "InjectionSitePicker.swift"; sourceTree = "<group>"; };
 		600000000000000000000B01 /* BackendAPI+TwinForecast.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BackendAPI+TwinForecast.swift"; sourceTree = "<group>"; };
 		600000000000000000007D01 /* DoctorReport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DoctorReport.swift; sourceTree = "<group>"; };
@@ -438,6 +440,7 @@
 				600000000000000000000002 /* ContentView.swift */,
 				600000000000000000000093 /* HypoPromptView.swift */,
 				600000000000000000000C01 /* BackendAPI+InjectionSites.swift */,
+				60000000000000000000BA01 /* Banner.swift */,
 				600000000000000000000C02 /* InjectionSitePicker.swift */,
 				600000000000000000000B01 /* BackendAPI+TwinForecast.swift */,
 				600000000000000000000B02 /* TwinForecastView.swift */,
@@ -828,6 +831,7 @@
 				700000000000000000000002 /* ContentView.swift in Sources */,
 				700000000000000000000093 /* HypoPromptView.swift in Sources */,
 				700000000000000000000C01 /* BackendAPI+InjectionSites.swift in Sources */,
+				70000000000000000000BA01 /* Banner.swift in Sources */,
 				700000000000000000000C02 /* InjectionSitePicker.swift in Sources */,
 				700000000000000000000B01 /* BackendAPI+TwinForecast.swift in Sources */,
 				700000000000000000000B02 /* TwinForecastView.swift in Sources */,

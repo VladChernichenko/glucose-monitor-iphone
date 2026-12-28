@@ -71,7 +71,6 @@ struct InjectionSitePickerSheet: View {
     @State private var sites: BackendAPI.InjectionSites?
     @State private var selected: String?
     @State private var saving = false
-    @State private var failed = false
 
     private var doseLine: String {
         let units = note.insulin.rounded() == note.insulin ? String(Int(note.insulin)) : String(format: "%.1f", note.insulin)
@@ -110,10 +109,6 @@ struct InjectionSitePickerSheet: View {
 
                     zoneCard
 
-                    if failed {
-                        Text("Couldn't save the site. Try again.").font(.footnote).foregroundStyle(.red)
-                    }
-
                     Button {
                         if let selected { Task { await save(selected) } }
                     } label: {
@@ -142,6 +137,7 @@ struct InjectionSitePickerSheet: View {
                     ToolbarItem(placement: .confirmationAction) { Button("Skip") { dismiss() } }
                 }
             }
+            .bannerHost()
             .onAppear {
                 // Show where this dose already went; saving again just confirms or changes it.
                 if selected == nil, let zone = note.siteZone, zone != InjectionZone.unknown { selected = zone }
@@ -232,12 +228,11 @@ struct InjectionSitePickerSheet: View {
 
     private func save(_ zone: String) async {
         saving = true
-        failed = false
         defer { saving = false }
         if await appState.recordInjectionSite(noteId: note.id, zone: zone) {
             dismiss()
         } else {
-            failed = true
+            BannerCenter.shared.show(.error, "Couldn't save the site. Try again.")
         }
     }
 }
