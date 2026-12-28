@@ -1066,6 +1066,26 @@ enum BackendAPI {
         }
     }
 
+    // MARK: - Coefficient verification
+
+    /// Puts back the coefficients used before the checked change. 409 when nothing awaits a decision.
+    static func restoreCoefficients() async throws {
+        try await answerVerification("restore")
+    }
+
+    /// Keeps the checked coefficients. 409 when nothing awaits a decision.
+    static func keepCoefficients() async throws {
+        try await answerVerification("keep")
+    }
+
+    private static func answerVerification(_ answer: String) async throws {
+        try await performWithRefresh {
+            let req = try authorizedRequest(path: "/api/isf/meal-windows/verification/\(answer)", method: "POST")
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            try checkStatus(resp, data: data)
+        }
+    }
+
     // MARK: - COB Settings
 
     static func fetchCOBSettings() async throws -> COBSettings {

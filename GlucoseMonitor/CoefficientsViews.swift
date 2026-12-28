@@ -179,6 +179,7 @@ struct TwinCoefficientsView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
+                VerificationVerdictCard { await model.load() }
                 if let text = appState.calculations?.coefficientsVerification?.cardText(at: Date()) {
                     verificationCard(text)
                 }

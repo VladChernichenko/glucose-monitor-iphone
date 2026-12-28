@@ -200,4 +200,139 @@ final class CoefficientsTests: XCTestCase {
         XCTAssertFalse(applied)
         XCTAssertTrue(refused.canApply, "the proposal stays for another try")
     }
+
+    // MARK: Verdict card
+
+    private typealias Verification = BackendAPI.GlucoseCalculationsResponse.CoefficientsVerification
+
+    private let resultId = "6F9619FF-8B86-D011-B42D-00C04FC964FF"
+
+    private func result(_ status: String, _ fields: String = "") throws -> Verification {
+        let json = #","coefficientsVerification":{"active":false,"status":"\#(status)","id":"\#(resultId)"\#(fields)}"#
+        return try XCTUnwrap(try calculations(json).coefficientsVerification)
+    }
+
+    private func emptyDefaults() -> UserDefaults {
+        let name = "CoefficientsTests.verdict"
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        return defaults
+    }
+
+    func testWorseForecastText() throws {
+        let v = try result("AWAITING_DECISION", #","verdict":"WORSE","hypoTriggered":false,"comparedPairs":11,"errorOldMmol":1.3,"errorNewMmol":1.9,"hypoBefore":0,"hypoAfter":0"#)
+        XCTAssertEqual(v.verdictText, "The forecast got less accurate: 1.9 vs 1.3 mmol/L over 11 meals and doses.")
+        XCTAssertTrue(v.awaitsDecision)
+    }
+
+    func testMoreLowsText() throws {
+        let v = try result("AWAITING_DECISION", #","hypoTriggered":true,"hypoBefore":1,"hypoAfter":3"#)
+        XCTAssertEqual(v.verdictText, "More lows since the change: 3, against 1 before.")
+    }
+
+    func testGuardTextWinsOverAccuracy() throws {
+        let v = try result("AWAITING_DECISION", #","verdict":"WORSE","hypoTriggered":true,"comparedPairs":11,"errorOldMmol":1.3,"errorNewMmol":1.9,"hypoBefore":1,"hypoAfter":3"#)
+        XCTAssertEqual(v.verdictText, "More lows since the change: 3, against 1 before.")
+    }
+
+    func testMissingNumbersAreLeftOut() throws {
+        let worse = try result("AWAITING_DECISION", #","verdict":"WORSE","comparedPairs":null,"errorOldMmol":null,"errorNewMmol":null"#)
+        XCTAssertEqual(worse.verdictText, "The forecast got less accurate.")
+        let lows = try result("AWAITING_DECISION", #","hypoTriggered":true,"hypoBefore":null,"hypoAfter":null"#)
+        XCTAssertEqual(lows.verdictText, "More lows since the change.")
+    }
+
+    func testBetterText() throws {
+        let v = try result("CLOSED_KEPT", #","verdict":"BETTER","hypoTriggered":false"#)
+        XCTAssertEqual(v.verdictText, "New coefficients checked: the forecast got more accurate.")
+        XCTAssertFalse(v.awaitsDecision)
+    }
+
+    func testNoDifferenceText() throws {
+        XCTAssertEqual(try result("CLOSED_KEPT", #","verdict":"SAME""#).verdictText,
+                       "New coefficients checked: no noticeable difference.")
+    }
+
+    func testNotEnoughDataText() throws {
+        XCTAssertEqual(try result("CLOSED_KEPT", #","verdict":"NOT_ENOUGH_DATA""#).verdictText,
+                       "Not enough data to check. New coefficients are kept.")
+    }
+
+    func testNoVerdictTextForOtherStates() throws {
+        for status in ["RUNNING", "CLOSED_RESTORED", "CANCELLED"] {
+            XCTAssertNil(try result(status, #","verdict":"BETTER""#).verdictText, status)
+        }
+        // Kept by the user after a bad result: nothing left to say.
+        XCTAssertNil(try result("CLOSED_KEPT", #","verdict":"WORSE""#).verdictText)
+        XCTAssertNil(try result("CLOSED_KEPT", #","hypoTriggered":true"#).verdictText)
+        XCTAssertNil(try XCTUnwrap(try calculations(active).coefficientsVerification).verdictText)
+    }
+
+    func testNoRunningNoteWhileAwaitingDecision() throws {
+        let v = try result("AWAITING_DECISION", #","acceptedAt":"2026-12-25T10:15:00","verifiedUntil":"2026-12-28T10:15:00""#)
+        XCTAssertNil(v.cardText(at: date("2026-12-26T10:00:00")))
+    }
+
+    func testClosedResultShownOnce() throws {
+        let defaults = emptyDefaults()
+        let v = try result("CLOSED_KEPT", #","verdict":"BETTER""#)
+        XCTAssertTrue(v.shouldShowVerdict(in: defaults))
+        v.markVerdictShown(in: defaults)
+        XCTAssertFalse(v.shouldShowVerdict(in: defaults))
+    }
+
+    func testDecisionStaysUntilAnswered() throws {
+        let defaults = emptyDefaults()
+        let v = try result("AWAITING_DECISION", #","verdict":"WORSE""#)
+        v.markVerdictShown(in: defaults)
+        XCTAssertTrue(v.shouldShowVerdict(in: defaults))
+        // The same record, kept later with a good verdict, has not been announced yet.
+        XCTAssertTrue(try result("CLOSED_KEPT", #","verdict":"SAME""#).shouldShowVerdict(in: defaults))
+    }
+
+    // MARK: Restore / keep
+
+    @MainActor
+    func testAnswerCallsTheChosenEndpointThenReloads() async {
+        var calls: [String] = []
+        let model = VerificationDecisionModel(restore: { calls.append("restore") }, keep: { calls.append("keep") })
+        let restored = await model.answer(.restore) { calls.append("reload") }
+        let kept = await model.answer(.keep) { calls.append("reload") }
+        XCTAssertTrue(restored)
+        XCTAssertTrue(kept)
+        XCTAssertEqual(calls, ["restore", "reload", "keep", "reload"])
+        XCTAssertFalse(model.isBusy)
+    }
+
+    @MainActor
+    func testButtonsStayBusyUntilTheReloadEnds() async {
+        let model = VerificationDecisionModel(restore: {}, keep: {})
+        var busy: [Bool] = []
+        var second: Bool?
+        _ = await model.answer(.keep) {
+            busy.append(model.isBusy)
+            second = await model.answer(.restore) {}
+        }
+        XCTAssertEqual(busy, [true])
+        XCTAssertEqual(second, false, "a second tap is ignored")
+    }
+
+    @MainActor
+    func testAlreadyAnsweredOnlyReloads() async {
+        var reloads = 0
+        let model = VerificationDecisionModel(restore: { throw GlucoseMonitorAPI.APIError.httpStatus(409, nil) }, keep: {})
+        let answered = await model.answer(.restore) { reloads += 1 }
+        XCTAssertTrue(answered)
+        XCTAssertEqual(reloads, 1)
+    }
+
+    @MainActor
+    func testFailedAnswerIsReportedAndNothingReloads() async {
+        var reloads = 0
+        let model = VerificationDecisionModel(restore: {}, keep: { throw GlucoseMonitorAPI.APIError.httpStatus(500, nil) })
+        let answered = await model.answer(.keep) { reloads += 1 }
+        XCTAssertFalse(answered)
+        XCTAssertEqual(reloads, 0)
+        XCTAssertFalse(model.isBusy)
+    }
 }

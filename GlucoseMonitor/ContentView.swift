@@ -501,6 +501,7 @@ struct DashboardView: View {
                                         }
                                     }
                                 }
+                                VerificationVerdictCard()
                                 if let suggestion = isfSuggestion, shouldShowIsfBanner(suggestion) {
                                     isfSuggestionBanner(suggestion)
                                 }
@@ -529,8 +530,11 @@ struct DashboardView: View {
             .reservesTabBarSpace()
             .background(DashboardTheme.background.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
-            // Applied here or on the Twin screen: the banner's proposal is gone.
-            .onChange(of: appState.coefficientsAppliedTick) { _ in isfSuggestion = nil }
+            // Applied, kept or restored here or on the Twin screen: the banner's proposal is out of date.
+            .onChange(of: appState.coefficientsAppliedTick) { _ in
+                isfSuggestion = nil
+                Task { await loadIsfSuggestion() }
+            }
             .sheet(isPresented: $showLongActing) {
                 LongActingInsulinSheet(
                     insulinName: appState.insulinPrefs?.longActingInsulin.displayName ?? "Long-acting insulin"
