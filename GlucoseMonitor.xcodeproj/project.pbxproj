@@ -116,6 +116,11 @@
 		700000000000000000000E01 /* HistoryBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000E01 /* HistoryBanner.swift */; };
 		700000000000000000000E02 /* HistoryBannerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000E02 /* HistoryBannerView.swift */; };
 		700000000000000000007D02 /* DoctorReportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000007D02 /* DoctorReportTests.swift */; };
+		700000000000000000007E01 /* GlucoseActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000007E01 /* GlucoseActivityAttributes.swift */; };
+		700000000000000000007E02 /* LiveGlucoseActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000007E02 /* LiveGlucoseActivity.swift */; };
+		700000000000000000007E03 /* GlucoseLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000007E03 /* GlucoseLiveActivity.swift */; };
+		700000000000000000007E04 /* LiveActivityStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000007E04 /* LiveActivityStateTests.swift */; };
+		700000000000000000007E12 /* GlucoseActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000007E01 /* GlucoseActivityAttributes.swift */; };
 		700000000000000000000E03 /* HistoryBannerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000E03 /* HistoryBannerTests.swift */; };
 		B70000000000000000000001 /* WatchSharedTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B60000000000000000000001 /* WatchSharedTests.swift */; };
 		B70000000000000000000002 /* TrendArrow.swift in Sources */ = {isa = PBXBuildFile; fileRef = B60000000000000000000002 /* TrendArrow.swift */; };
@@ -329,6 +334,10 @@
 		600000000000000000000E01 /* HistoryBanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryBanner.swift; sourceTree = "<group>"; };
 		600000000000000000000E02 /* HistoryBannerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryBannerView.swift; sourceTree = "<group>"; };
 		600000000000000000007D02 /* DoctorReportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DoctorReportTests.swift; sourceTree = "<group>"; };
+		600000000000000000007E01 /* GlucoseActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlucoseActivityAttributes.swift; sourceTree = "<group>"; };
+		600000000000000000007E02 /* LiveGlucoseActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveGlucoseActivity.swift; sourceTree = "<group>"; };
+		600000000000000000007E03 /* GlucoseLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlucoseLiveActivity.swift; sourceTree = "<group>"; };
+		600000000000000000007E04 /* LiveActivityStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveActivityStateTests.swift; sourceTree = "<group>"; };
 		600000000000000000000E03 /* HistoryBannerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryBannerTests.swift; sourceTree = "<group>"; };
 		B60000000000000000000001 /* WatchSharedTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchSharedTests.swift; sourceTree = "<group>"; };
 		B60000000000000000000002 /* TrendArrow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrendArrow.swift; sourceTree = "<group>"; };
@@ -432,6 +441,7 @@
 				600000000000000000000C02 /* InjectionSitePicker.swift */,
 				600000000000000000000B01 /* BackendAPI+TwinForecast.swift */,
 				600000000000000000000B02 /* TwinForecastView.swift */,
+				600000000000000000007E02 /* LiveGlucoseActivity.swift */,
 				600000000000000000007D01 /* DoctorReport.swift */,
 				600000000000000000000A04 /* GlycemicEventDetailSheet.swift */,
 				600000000000000000000A03 /* GlycemicEventPromptCard.swift */,
@@ -490,6 +500,7 @@
 				B60000000000000000000004 /* LibreStaleCause.swift */,
 				B60000000000000000000003 /* WatchStripModel.swift */,
 				B60000000000000000000002 /* TrendArrow.swift */,
+				600000000000000000007E01 /* GlucoseActivityAttributes.swift */,
 				600000000000000000000003 /* GlucoseMonitorAPI.swift */,
 				60000000000000000000000E /* ClientVersion.swift */,
 				600000000000000000000011 /* LockScreenWidgetSnapshot.swift */,
@@ -532,6 +543,7 @@
 			children = (
 				600000000000000000000012 /* GlucoseMonitorLockWidget.swift */,
 				600000000000000000000013 /* LockScreenAccessoryViews.swift */,
+				600000000000000000007E03 /* GlucoseLiveActivity.swift */,
 				600000000000000000000014 /* GlucoseMonitorWidget.entitlements */,
 				600000000000000000000015 /* Info.plist */,
 			);
@@ -589,6 +601,7 @@
 				517000000000000000000001 /* SiriGlucoseAnswerTests.swift */,
 				600000000000000000000D17 /* MealPlanCardTests.swift */,
 				600000000000000000000E03 /* HistoryBannerTests.swift */,
+				600000000000000000007E04 /* LiveActivityStateTests.swift */,
 				600000000000000000007D02 /* DoctorReportTests.swift */,
 				600000000000000000000095 /* BackendAPIHovorkaTests.swift */,
 			);
@@ -797,6 +810,7 @@
 				B70000000000000000000006 /* LibreStaleCause.swift in Sources */,
 				B70000000000000000000004 /* WatchStripModel.swift in Sources */,
 				B70000000000000000000002 /* TrendArrow.swift in Sources */,
+				700000000000000000007E01 /* GlucoseActivityAttributes.swift in Sources */,
 				F5A182502FCC699A001AB224 /* BedsideModeView.swift in Sources */,
 				700000000000000000000001 /* GlucoseMonitorApp.swift in Sources */,
 				70000000000000000000000A /* AppState.swift in Sources */,
@@ -817,6 +831,7 @@
 				700000000000000000000C02 /* InjectionSitePicker.swift in Sources */,
 				700000000000000000000B01 /* BackendAPI+TwinForecast.swift in Sources */,
 				700000000000000000000B02 /* TwinForecastView.swift in Sources */,
+				700000000000000000007E02 /* LiveGlucoseActivity.swift in Sources */,
 				700000000000000000007D01 /* DoctorReport.swift in Sources */,
 				700000000000000000000A04 /* GlycemicEventDetailSheet.swift in Sources */,
 				700000000000000000000A03 /* GlycemicEventPromptCard.swift in Sources */,
@@ -901,6 +916,7 @@
 				518000000000000000000001 /* SiriGlucoseAnswerTests.swift in Sources */,
 				700000000000000000000D17 /* MealPlanCardTests.swift in Sources */,
 				700000000000000000000E03 /* HistoryBannerTests.swift in Sources */,
+				700000000000000000007E04 /* LiveActivityStateTests.swift in Sources */,
 				700000000000000000007D02 /* DoctorReportTests.swift in Sources */,
 				700000000000000000000095 /* BackendAPIHovorkaTests.swift in Sources */,
 			);
@@ -935,11 +951,13 @@
 			buildActionMask = 2147483647;
 			files = (
 				FA5700000000000000000001 /* TrendArrow.swift in Sources */,
+				700000000000000000007E12 /* GlucoseActivityAttributes.swift in Sources */,
 				700000000000000000000016 /* GlucoseMonitorAPI.swift in Sources */,
 				700000000000000000000017 /* ClientVersion.swift in Sources */,
 				700000000000000000000012 /* LockScreenWidgetSnapshot.swift in Sources */,
 				700000000000000000000013 /* GlucoseMonitorLockWidget.swift in Sources */,
 				700000000000000000000014 /* LockScreenAccessoryViews.swift in Sources */,
+				700000000000000000007E03 /* GlucoseLiveActivity.swift in Sources */,
 				700000000000000000000051 /* GlucoseUnit.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

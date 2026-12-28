@@ -70,10 +70,39 @@ final class ChatViewModel: ObservableObject {
     /// History plus the pinned prompt bubble, in display order.
     var bubbles: [ChatItem] {
         // A photo-only message whose photo was deleted with its meal note has nothing left to show.
-        let shown = items.filter { $0.kind != .user(text: "", hasPhoto: false) }
+        let shown = withoutUselessPhotos(items).filter { $0.kind != .user(text: "", hasPhoto: false) }
         guard let event = pendingPrompt else { return shown }
         return shown + [ChatItem(id: "prompt-\(event.id)", createdAt: event.windowEnd,
                                  kind: .glycemicPrompt(event, text: pendingPromptText))]
+    }
+
+    /// A photo has done its job once its plan is replaced or skipped, or the reply to it failed: the bubble
+    /// then shows only its text. Works from the items, so it holds after a history reload too.
+    private func withoutUselessPhotos(_ all: [ChatItem]) -> [ChatItem] {
+        let newest = newestPlanId
+        var out = all
+        var photoIndex: Int?
+        for i in out.indices {
+            switch out[i].kind {
+            case .user(_, let hasPhoto):
+                photoIndex = hasPhoto ? i : nil
+            case .mealPlan(let card):
+                if let j = photoIndex,
+                   card.payload.phase == .skipped || MealPlanRules.isReplaced(card, newestPlanId: newest) {
+                    dropPhoto(in: &out, at: j)
+                    photoIndex = nil
+                }
+            case .error:
+                if let j = photoIndex { dropPhoto(in: &out, at: j); photoIndex = nil }
+            default:
+                if out[i].isFailed, let j = photoIndex { dropPhoto(in: &out, at: j); photoIndex = nil }
+            }
+        }
+        return out
+    }
+
+    private func dropPhoto(in list: inout [ChatItem], at j: Int) {
+        if case .user(let text, true) = list[j].kind { list[j].kind = .user(text: text, hasPhoto: false) }
     }
 
     var lastMessageLine: String? {
@@ -242,7 +271,7 @@ final class ChatViewModel: ObservableObject {
             return ChatItem(id: row.id, createdAt: row.createdAt, kind: .logged(entry))
         }
         return ChatItem(id: row.id, createdAt: row.createdAt, kind: .assistant(text: row.text ?? ""),
-                        isFailed: row.intent == "question_failed")
+                        isFailed: row.intent == "question_failed" || row.intent == "meal_prep_failed")
     }
 
     // MARK: Sending
@@ -328,6 +357,7 @@ final class ChatViewModel: ObservableObject {
             if let local = streamingUserItemId, let serverId = done.userMessageId {
                 serverIdForLocal[local] = serverId
             }
+            if done.intent == "meal_prep_failed" { items[i].isFailed = true }
             if case .logged(var entry) = items[i].kind {
                 entry.undoMessageId = done.userMessageId ?? done.assistantMessageId
                 entry.replyMessageId = done.assistantMessageId

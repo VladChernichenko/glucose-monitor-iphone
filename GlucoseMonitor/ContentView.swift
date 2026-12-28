@@ -114,6 +114,7 @@ struct ContentView: View {
                 BackgroundRefreshService.runBackgroundFetchIfNeeded()
             case .active:
                 guard appState.isAuthenticated else { return }
+                if let snapshot = LockScreenWidgetSnapshot.load() { LiveGlucoseActivity.sync(snapshot) }
                 Task {
                     await GlucoseMonitorAPI.proactiveRefreshSessionTokens(minimumInterval: 10 * 60)
                     await MainActor.run { appState.checkAuthentication() }

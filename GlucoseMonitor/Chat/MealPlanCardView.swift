@@ -18,6 +18,8 @@ struct MealPlanActions {
     var onBannerBack: () -> Void = {}
     /// The forecast for a dose being typed; nil when it could not be fetched. Writes nothing.
     var onPreviewDose: (_ units: Double) async -> BackendAPI.DoseRecheck? = { _ in nil }
+    /// Rapid insulin still active right now, to say so on a plan that has not been dosed yet.
+    var activeInsulinUnits: Double?
 }
 
 /// Meal prep plan card (spec screens 3, 4, 11): macros with ranges, dose, pause, forecast with cone,
@@ -120,6 +122,13 @@ struct MealPlanCardView: View {
             // Still learning is information; every other reason for no dose is a warning.
             notice(why, learning: !plan.stale && plan.refusalCode == "FORECAST_UNRELIABLE")
         }
+        if let iob = actions.activeInsulinUnits, iob >= 0.05 {
+            Label(String(format: "Active insulin: %.1f U. Count it before you add a dose.", iob),
+                  systemImage: "syringe")
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(Color(red: 0.58, green: 0.8, blue: 1))
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
         VStack(spacing: 8) {
             HStack(spacing: 8) {
                 if let dose, dose > 0 {
@@ -131,6 +140,8 @@ struct MealPlanCardView: View {
                 }
                 actionButton(expired ? "Re-plan" : "Edit Weight", icon: "pencil", style: .outline) { hideKeyboard(); showReplan = true }
             }
+            actionButton((actions.activeInsulinUnits ?? 0) >= 0.05 ? "No extra insulin" : "Eat with no insulin",
+                         icon: "fork.knife", style: .outline) { actions.onEat(nil, nil) }
             actionButton("Not Eating", icon: nil, style: .muted, action: actions.onSkip)
         }
         .disabled(actions.isBusy)
