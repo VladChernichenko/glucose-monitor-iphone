@@ -45,6 +45,7 @@
 		700000000000000000007D01 /* DoctorReport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000007D01 /* DoctorReport.swift */; };
 		700000000000000000000B02 /* TwinForecastView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000B02 /* TwinForecastView.swift */; };
 		700000000000000000000B03 /* CoefficientsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000B03 /* CoefficientsViews.swift */; };
+		700000000000000000000B04 /* VerificationVerdictCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000B04 /* VerificationVerdictCard.swift */; };
 		700000000000000000000A04 /* GlycemicEventDetailSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000A04 /* GlycemicEventDetailSheet.swift */; };
 		700000000000000000000A03 /* GlycemicEventPromptCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000A03 /* GlycemicEventPromptCard.swift */; };
 		700000000000000000000A02 /* GlycemicEventMarkers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000A02 /* GlycemicEventMarkers.swift */; };
@@ -268,6 +269,7 @@
 		600000000000000000007D01 /* DoctorReport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DoctorReport.swift; sourceTree = "<group>"; };
 		600000000000000000000B02 /* TwinForecastView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TwinForecastView.swift"; sourceTree = "<group>"; };
 		600000000000000000000B03 /* CoefficientsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CoefficientsViews.swift"; sourceTree = "<group>"; };
+		600000000000000000000B04 /* VerificationVerdictCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "VerificationVerdictCard.swift"; sourceTree = "<group>"; };
 		600000000000000000000A04 /* GlycemicEventDetailSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlycemicEventDetailSheet.swift; sourceTree = "<group>"; };
 		600000000000000000000A03 /* GlycemicEventPromptCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlycemicEventPromptCard.swift; sourceTree = "<group>"; };
 		600000000000000000000A02 /* GlycemicEventMarkers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlycemicEventMarkers.swift; sourceTree = "<group>"; };
@@ -452,6 +454,7 @@
 				600000000000000000000B01 /* BackendAPI+TwinForecast.swift */,
 				600000000000000000000B02 /* TwinForecastView.swift */,
 				600000000000000000000B03 /* CoefficientsViews.swift */,
+				600000000000000000000B04 /* VerificationVerdictCard.swift */,
 				600000000000000000007E02 /* LiveGlucoseActivity.swift */,
 				600000000000000000007D01 /* DoctorReport.swift */,
 				600000000000000000000A04 /* GlycemicEventDetailSheet.swift */,
@@ -846,6 +849,7 @@
 				700000000000000000000B01 /* BackendAPI+TwinForecast.swift in Sources */,
 				700000000000000000000B02 /* TwinForecastView.swift in Sources */,
 				700000000000000000000B03 /* CoefficientsViews.swift in Sources */,
+				700000000000000000000B04 /* VerificationVerdictCard.swift in Sources */,
 				700000000000000000007E02 /* LiveGlucoseActivity.swift in Sources */,
 				700000000000000000007D01 /* DoctorReport.swift in Sources */,
 				700000000000000000000A04 /* GlycemicEventDetailSheet.swift in Sources */,
