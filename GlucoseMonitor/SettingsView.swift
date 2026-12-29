@@ -526,7 +526,14 @@ struct SettingsView: View {
                 .task { await checkBackend() }
                 // Saving the form as it was would write the old coefficients back over the applied ones.
                 .onChange(of: appState.coefficientsAppliedTick) { _ in Task { await loadCalculationSettings() } }
-                .onChange(of: scrollTopTick) { _ in Task { await checkBackend() } }
+                .onChange(of: scrollTopTick) { _ in
+                    Task {
+                        await checkBackend()
+                        // The tab pager keeps this screen alive: without a reload it shows, and
+                        // Save would write back, what the values were when the app first opened it.
+                        if appState.isAuthenticated { await loadCalculationSettings(keepingEdits: true) }
+                    }
+                }
                 .fullScreenCover(isPresented: $showAvatarPicker) {
                     CameraPickerView(isPresented: $showAvatarPicker, sourceType: .photoLibrary) { image in
                         ProfileAvatar.save(image, for: accountName)
@@ -611,9 +618,12 @@ struct SettingsView: View {
         )
     }
 
-    private func loadCalculationSettings() async {
+    /// `keepingEdits` leaves the form alone when it holds changes not yet saved.
+    private func loadCalculationSettings(keepingEdits: Bool = false) async {
         do {
-            cobSettings = try await BackendAPI.fetchCOBSettings()
+            let fetched = try await BackendAPI.fetchCOBSettings()
+            if keepingEdits && settingsLoaded && savedSnapshot != currentSnapshot { return }
+            cobSettings = fetched
             syncTargetFields()
             savedSnapshot = currentSnapshot
             settingsLoaded = true
