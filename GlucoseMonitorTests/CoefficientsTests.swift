@@ -226,11 +226,12 @@ final class CoefficientsTests: XCTestCase {
     // MARK: Long-acting insulin
 
     private func basal(_ verdict: String?, current: String = "20.0", proposed: String = "null", show: Bool = true,
-                       cleanNights: Int = 3, blockers: String = "") throws -> BackendAPI.BasalSuggestion {
+                       cleanNights: Int = 3, blockers: String = "", stage: String = "BASAL",
+                       nights: String = #"{"date":"2026-12-19","verdict":"RISING","startMmol":6.0,"endMmol":10.0,"hours":11.0}"#) throws -> BackendAPI.BasalSuggestion {
         let json = """
-        {"show":\(show),"stage":"BASAL","cleanNights":\(cleanNights),"blockers":[\(blockers)],
+        {"show":\(show),"stage":"\(stage)","cleanNights":\(cleanNights),"blockers":[\(blockers)],
          "verdict":\(verdict.map { "\"\($0)\"" } ?? "null"),"currentUnits":\(current),"proposedUnits":\(proposed),
-         "nights":[{"date":"2026-12-19","verdict":"RISING","startMmol":6.0,"endMmol":10.0,"hours":11.0}]}
+         "nights":[\(nights)]}
         """
         return try decoder.decode(BackendAPI.BasalSuggestion.self, from: Data(json.utf8))
     }
@@ -297,10 +298,54 @@ final class CoefficientsTests: XCTestCase {
         XCTAssertNil(try basal("SOMETHING_NEW").card)
     }
 
-    func testFlatNightsText() throws {
-        XCTAssertEqual(try basal("FLAT", show: false).flatText, "Long-acting dose looks right (3 flat nights).")
-        XCTAssertNil(try basal("RISING").flatText)
-        XCTAssertNil(try basal(nil, cleanNights: 2).flatText)
+    func testTwinScreenFlatNights() throws {
+        let card = try XCTUnwrap(try basal("FLAT", show: false, stage: "COEFFICIENTS").twinCard)
+        XCTAssertEqual(card.text, "Long-acting dose looks right (3 flat nights).")
+        XCTAssertFalse(card.isAboutDose)
+    }
+
+    func testTwinScreenShowsProgressAfterTheCardWasDismissed() throws {
+        let card = try XCTUnwrap(try basal(nil, show: false, cleanNights: 1, blockers: #""activity""#).twinCard)
+        XCTAssertEqual(card.text, "First, let's check your long-acting insulin. Clean nights: 1 of 3.")
+        XCTAssertEqual(card.blockers, ["No activity in the evening."])
+        let working = try XCTUnwrap(try basal(nil, show: false, cleanNights: 2, stage: "COEFFICIENTS").twinCard)
+        XCTAssertEqual(working.text, "Clean nights: 2 of 3.", "the long-acting dose does not come first here")
+    }
+
+    /// In the 3 days after an answer `proposedUnits` is null for every reason, so no reason may be named.
+    func testTwinScreenDoseTextAfterAnAnswer() throws {
+        let up = try XCTUnwrap(try basal("RISING", show: false).twinCard)
+        XCTAssertEqual(up.text, "Your night glucose rose on 3 clean nights. You have answered this suggestion. It can come back 3 days after your answer.")
+        XCTAssertFalse(up.canAccept)
+        XCTAssertTrue(up.isAboutDose)
+        let down = try XCTUnwrap(try basal("FALLING", show: false).twinCard)
+        XCTAssertTrue(down.text.hasPrefix("Your night glucose fell on 3 clean nights. You have answered"))
+        let shown = try basal("RISING", proposed: "22")
+        XCTAssertEqual(shown.twinCard, shown.card)
+        XCTAssertNil(try basal("SOMETHING_NEW", show: false).twinCard)
+    }
+
+    func testNoNightsAndNoBlockersSayWhatACleanNightNeeds() throws {
+        let needs = ["Finish eating and correcting at least 5 hours before morning.", "No activity in the evening.",
+                     "Keep the sensor on all night.", "Log your long-acting dose."]
+        XCTAssertEqual(try basal(nil, show: false, cleanNights: 0, nights: "").twinCard?.blockers, needs)
+        XCTAssertEqual(try basal(nil, cleanNights: 0, blockers: #""something_new""#, nights: "").card?.blockers, needs)
+        XCTAssertEqual(try basal(nil, cleanNights: 1).card?.blockers, [])
+    }
+
+    @MainActor
+    func testRefusedApplyAlsoReloadsTheLongActingAdvice() async throws {
+        let shown = try suggestion(changed)
+        let error = conflict("The long-acting insulin dose has to be checked first")
+        var reloads = 0
+        let refused = TwinCoefficientsModel(fetch: { shown }, accept: { _ in throw error })
+        await refused.load()
+        _ = await refused.apply(onRefused: { reloads += 1 })
+        XCTAssertEqual(reloads, 1)
+        let accepted = TwinCoefficientsModel(fetch: { shown }, accept: { _ in })
+        await accepted.load()
+        _ = await accepted.apply(onRefused: { reloads += 1 })
+        XCTAssertEqual(reloads, 1)
     }
 
     @MainActor
@@ -311,6 +356,7 @@ final class CoefficientsTests: XCTestCase {
             let model = BasalSuggestionModel(fetch: { throw error }, accept: {}, dismiss: {})
             await model.load()
             XCTAssertNil(model.suggestion)
+            XCTAssertTrue(model.loadFailed)
         }
     }
 

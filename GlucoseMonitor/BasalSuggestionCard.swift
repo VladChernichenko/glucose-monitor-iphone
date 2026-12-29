@@ -19,9 +19,7 @@ extension BackendAPI.BasalSuggestion {
     var card: Card? {
         guard show else { return nil }
         switch verdict {
-        case nil:
-            return Card(text: "First, let's check your long-acting insulin. Clean nights: \(cleanNights ?? 0) of \(Self.nightsNeeded).",
-                        blockers: (blockers ?? []).compactMap(Self.blockerText))
+        case nil: return progressCard
         case "RISING":
             return doseCard("rose", noNumber: "You had a low recently, so a higher dose is not suggested.")
         case "FALLING":
@@ -31,14 +29,41 @@ extension BackendAPI.BasalSuggestion {
         }
     }
 
-    /// The Twin screen's line for a dose that holds glucose flat.
-    var flatText: String? {
-        guard verdict == "FLAT" else { return nil }
-        return "Long-acting dose looks right (\(cleanNights ?? Self.nightsNeeded) flat nights)."
+    /// The Twin screen says where the check stands at any time, also while the dashboard card is hidden.
+    var twinCard: Card? {
+        if let card { return card }
+        switch verdict {
+        case nil: return progressCard
+        case "FLAT": return Card(text: "Long-acting dose looks right (\(cleanNights ?? Self.nightsNeeded) flat nights).")
+        // Hidden after an answer. `proposedUnits` is null then whatever the reason, so none is named.
+        case "RISING": return answeredCard("rose")
+        case "FALLING": return answeredCard("fell")
+        default: return nil
+        }
+    }
+
+    /// What a night needs to count.
+    static let cleanNightNeeds = ["late_meal_or_dose", "activity", "sensor_gap", "no_basal_dose"].compactMap(blockerText)
+
+    private var progressCard: Card {
+        let known = (blockers ?? []).compactMap(Self.blockerText)
+        let nothingToSay = known.isEmpty && (nights ?? []).isEmpty
+        let intro = stage == "COEFFICIENTS" ? "" : "First, let's check your long-acting insulin. "
+        return Card(text: intro + "Clean nights: \(cleanNights ?? 0) of \(Self.nightsNeeded).",
+                    blockers: nothingToSay ? Self.cleanNightNeeds : known)
+    }
+
+    private func answeredCard(_ change: String) -> Card {
+        Card(text: changeText(change) + "You have answered this suggestion. It can come back 3 days after your answer.",
+             isAboutDose: true)
+    }
+
+    private func changeText(_ change: String) -> String {
+        "Your night glucose \(change) on \(cleanNights ?? Self.nightsNeeded) clean nights. "
     }
 
     private func doseCard(_ change: String, noNumber: String) -> Card {
-        let intro = "Your night glucose \(change) on \(cleanNights ?? Self.nightsNeeded) clean nights. "
+        let intro = changeText(change)
         guard let currentUnits else {
             return Card(text: intro + "Your long-acting dose is logged as several injections, so no number can be suggested.",
                         isAboutDose: true)
@@ -112,6 +137,7 @@ final class BasalSuggestionModel: ObservableObject {
     }
 
     @Published private(set) var suggestion: BackendAPI.BasalSuggestion?
+    @Published private(set) var loadFailed = false
     @Published private(set) var isBusy = false
 
     private let fetch: () async throws -> BackendAPI.BasalSuggestion
@@ -135,11 +161,13 @@ final class BasalSuggestionModel: ObservableObject {
         let loaded = try? await fetch()
         guard mine == generation else { return }
         suggestion = loaded
+        loadFailed = loaded == nil
     }
 
     func clear() {
         generation += 1
         suggestion = nil
+        loadFailed = false
     }
 
     /// Records the answer; no dose is changed by it.
@@ -177,12 +205,7 @@ struct BasalSuggestionCard: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                ForEach(card.blockers, id: \.self) { line in
-                    Label(line, systemImage: "circle")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                BasalNeedsList(lines: card.blockers)
                 HStack(spacing: 10) {
                     button("Not now", .dismiss)
                         .buttonStyle(.cardOutline)
@@ -192,11 +215,7 @@ struct BasalSuggestionCard: View {
                     }
                 }
                 .disabled(model.isBusy)
-                if card.isAboutDose {
-                    Text("Check with your doctor before changing a dose.")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
+                if card.isAboutDose { BasalDoctorNote() }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding()
@@ -224,41 +243,76 @@ struct BasalSuggestionCard: View {
     }
 }
 
+private struct BasalNeedsList: View {
+    let lines: [String]
+
+    var body: some View {
+        ForEach(lines, id: \.self) { line in
+            Label(line, systemImage: "circle")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+private struct BasalDoctorNote: View {
+    var body: some View {
+        Text("Check with your doctor before changing a dose.")
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+    }
+}
+
 // MARK: - Twin screen
 
-/// The clean nights behind the long-acting insulin check; empty while there are none.
+/// Where the long-acting insulin check stands and the clean nights behind it; empty while the feature is off.
 struct BasalNightsCard: View {
     let suggestion: BackendAPI.BasalSuggestion?
+    /// The check could not be loaded but something waits for it.
+    let showsNeeds: Bool
 
     @EnvironmentObject private var appState: AppState
 
     var body: some View {
-        if let suggestion, let nights = suggestion.nights, !nights.isEmpty {
+        if suggestion?.twinCard != nil || showsNeeds {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Long-acting insulin")
                     .font(.headline)
-                if let flat = suggestion.flatText {
-                    Text(flat)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-                ForEach(nights) { night in
-                    HStack {
-                        Text(night.dateText)
-                        Text(night.verdictText)
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Text(night.changeText(unit: appState.preferredGlucoseUnit))
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
-                    }
-                    .font(.caption)
-                    .accessibilityElement(children: .combine)
+                if let card = suggestion?.twinCard {
+                    line(card.text)
+                    BasalNeedsList(lines: card.blockers)
+                    ForEach(suggestion?.nights ?? []) { row($0) }
+                    if card.isAboutDose { BasalDoctorNote() }
+                } else {
+                    line("Could not load your nights. For a night to count:")
+                    BasalNeedsList(lines: BackendAPI.BasalSuggestion.cleanNightNeeds)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding()
             .dashboardCard()
         }
+    }
+
+    private func line(_ text: String) -> some View {
+        Text(text)
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func row(_ night: BackendAPI.BasalSuggestion.Night) -> some View {
+        HStack {
+            Text(night.dateText)
+            Text(night.verdictText)
+                .foregroundStyle(.secondary)
+            Spacer()
+            Text(night.changeText(unit: appState.preferredGlucoseUnit))
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+        }
+        .font(.caption)
+        .accessibilityElement(children: .combine)
     }
 }

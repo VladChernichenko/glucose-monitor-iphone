@@ -542,9 +542,10 @@ struct DashboardView: View {
             }
             // A night, a low or a new dose since the last look can change the advice.
             .onChange(of: scenePhase) { phase in
-                guard phase == .active, appState.isAuthenticated else { return }
-                Task { await basalModel.load() }
+                if phase == .active { reloadBasalSuggestion() }
             }
+            .onChange(of: scrollTopTick) { _ in reloadBasalSuggestion() }
+            .onChange(of: appState.notes) { _ in reloadBasalSuggestion() }
             .onChange(of: appState.isAuthenticated) { signedIn in
                 basalModel.clear()
                 if signedIn { Task { await basalModel.load() } }
@@ -675,6 +676,11 @@ struct DashboardView: View {
             RoundedRectangle(cornerRadius: 14)
                 .strokeBorder(Color.purple.opacity(0.35), lineWidth: 1)
         )
+    }
+
+    private func reloadBasalSuggestion() {
+        guard appState.isAuthenticated else { return }
+        Task { await basalModel.load() }
     }
 
     private func loadIsfSuggestion() async {

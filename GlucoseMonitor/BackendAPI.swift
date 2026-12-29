@@ -1083,6 +1083,8 @@ enum BackendAPI {
     struct BasalSuggestion: Decodable, Equatable {
         /// Whether to show the card now; false for 3 days after an answer.
         let show: Bool
+        /// "BASAL" while the long-acting dose comes before the coefficients, else "COEFFICIENTS".
+        let stage: String?
         /// How many of the latest clean nights agree, 0-3.
         let cleanNights: Int?
         /// Why recent nights did not count.

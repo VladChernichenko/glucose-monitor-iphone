@@ -167,7 +167,8 @@ final class TwinCoefficientsModel: ObservableObject {
         }
     }
 
-    func apply() async -> ApplyOutcome {
+    /// `onRefused` reloads what else may explain a refusal; Apply stays disabled until it ends.
+    func apply(onRefused: () async -> Void = {}) async -> ApplyOutcome {
         guard canApply else { return .ignored }
         isBusy = true
         defer { isBusy = false }
@@ -176,6 +177,7 @@ final class TwinCoefficientsModel: ObservableObject {
         } catch {
             guard let reason = BackendAPI.conflictReason(error) else { return .failed }
             await load()
+            await onRefused()
             return .refused(reason)
         }
         await load()
@@ -195,12 +197,17 @@ struct TwinCoefficientsView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
-                VerificationVerdictCard { await model.load() }
+                VerificationVerdictCard {
+                    await model.load()
+                    await basalModel.load()
+                }
                 if let text = appState.calculations?.coefficientsVerification?.cardText(at: Date()) {
                     verificationCard(text)
                 }
                 coefficientsCard
-                BasalNightsCard(suggestion: basalModel.suggestion)
+                BasalNightsCard(suggestion: basalModel.suggestion,
+                                // Apply waits for this check, so say what it needs even without its data.
+                                showsNeeds: basalModel.loadFailed && model.suggestion?.applyBlockedReason == "basal_first")
                 HStack {
                     Text("Forecast accuracy (14 days)")
                     Spacer()
@@ -283,7 +290,7 @@ struct TwinCoefficientsView: View {
     }
 
     private func apply() async {
-        switch await model.apply() {
+        switch await model.apply(onRefused: { await basalModel.load() }) {
         case .applied:
             BannerCenter.shared.show(.success, "Coefficients applied.")
             await appState.coefficientsApplied()
