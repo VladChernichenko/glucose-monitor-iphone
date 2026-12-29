@@ -23,7 +23,7 @@ final class BackendAPIHovorkaTests: XCTestCase {
     ) -> Data {
         var fields = """
         {
-          "isf": \(isf),
+          "isfBreakfast": \(isf), "isfLunch": \(isf), "isfDinner": \(isf), "isfNight": \(isf),
           "carbHalfLife": \(carbHalfLife),
           "maxCOBDuration": \(maxCOBDuration)
         """
@@ -60,7 +60,7 @@ final class BackendAPIHovorkaTests: XCTestCase {
     /// Explicit null in JSON must also decode to nil.
     func testCOBSettings_decode_bodyWeightKgNull_isNil() throws {
         let json = """
-        { "isf": 2.2, "carbHalfLife": 45,
+        { "isfBreakfast": 2.2, "isfLunch": 2.2, "isfDinner": 2.2, "isfNight": 2.2, "carbHalfLife": 45,
           "maxCOBDuration": 240, "bodyWeightKg": null }
         """.data(using: .utf8)!
         let settings = try decoder.decode(BackendAPI.COBSettings.self, from: json)
@@ -73,12 +73,12 @@ final class BackendAPIHovorkaTests: XCTestCase {
     /// build ignores the extra key and reads the rest.
     func testCOBSettings_decode_ignoresTheCompatibilityCarbRatio() throws {
         let json = """
-        { "carbRatio": 2.0, "isf": 2.2, "carbHalfLife": 45, "maxCOBDuration": 240,
+        { "carbRatio": 2.0, "isfBreakfast": 2.2, "isfLunch": 2.2, "isfDinner": 2.2, "isfNight": 2.2, "carbHalfLife": 45, "maxCOBDuration": 240,
           "gramsPerUnitBreakfast": 6.0, "gramsPerUnitLunch": 10.0 }
         """.data(using: .utf8)!
         let settings = try decoder.decode(BackendAPI.COBSettings.self, from: json)
 
-        XCTAssertEqual(settings.isf, 2.2, accuracy: 0.001)
+        XCTAssertEqual(settings.isfLunch, 2.2, accuracy: 0.001)
         XCTAssertEqual(settings.gramsPerUnitBreakfast ?? 0, 6.0, accuracy: 0.001)
         XCTAssertEqual(settings.gramsPerUnitLunch ?? 0, 10.0, accuracy: 0.001)
         let reencoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(settings)) as! [String: Any]
@@ -88,7 +88,7 @@ final class BackendAPIHovorkaTests: XCTestCase {
     /// Encoding a COBSettings with bodyWeightKg must include the field in JSON.
     func testCOBSettings_encode_withBodyWeightKg() throws {
         let settings = BackendAPI.COBSettings(
-            isf: 2.2, carbHalfLife: 45, maxCOBDuration: 240,
+            carbHalfLife: 45, maxCOBDuration: 240,
             bodyWeightKg: 75.0
         )
         let data = try JSONEncoder().encode(settings)
@@ -101,7 +101,7 @@ final class BackendAPIHovorkaTests: XCTestCase {
 
     func testCOBSettings_decode_readsCsfAndCalculatedRatio() throws {
         let json = """
-        { "isf": 2.2, "carbHalfLife": 45, "maxCOBDuration": 240,
+        { "isfBreakfast": 2.2, "isfLunch": 2.2, "isfDinner": 2.2, "isfNight": 2.2, "carbHalfLife": 45, "maxCOBDuration": 240,
           "csfBreakfast": 2.0, "gramsPerUnitBreakfast": 5.0 }
         """.data(using: .utf8)!
         let s = try decoder.decode(BackendAPI.COBSettings.self, from: json)
@@ -112,7 +112,7 @@ final class BackendAPIHovorkaTests: XCTestCase {
 
     func testCOBSettings_encode_sendsCsfNotRatio() throws {
         let settings = BackendAPI.COBSettings(
-            isf: 2.2, carbHalfLife: 45, maxCOBDuration: 240,
+            carbHalfLife: 45, maxCOBDuration: 240,
             csfLunch: 1.8, gramsPerUnitLunch: 12
         )
         let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(settings)) as! [String: Any]
@@ -132,27 +132,28 @@ final class BackendAPIHovorkaTests: XCTestCase {
     /// Either is acceptable - the backend treats both as "use population default".
     func testCOBSettings_encode_withoutBodyWeightKg_graceful() throws {
         let settings = BackendAPI.COBSettings(
-            isf: 2.2, carbHalfLife: 45, maxCOBDuration: 240,
-            bodyWeightKg: nil
+            carbHalfLife: 45, maxCOBDuration: 240,
+            bodyWeightKg: nil,
+            isfLunch: 2.2
         )
         let data = try JSONEncoder().encode(settings)
         // Must not throw, and other fields must still be present
         let json = try JSONSerialization.jsonObject(with: data) as! [String: Any]
 
-        XCTAssertEqual((json["isf"] as? Double) ?? 0, 2.2, accuracy: 0.001,
-            "isf must still be present when bodyWeightKg is nil")
+        XCTAssertEqual((json["isfLunch"] as? Double) ?? 0, 2.2, accuracy: 0.001,
+            "ISF must still be present when bodyWeightKg is nil")
     }
 
     /// Full round-trip: encode then decode must preserve bodyWeightKg.
     func testCOBSettings_roundTrip_preservesBodyWeightKg() throws {
         let original = BackendAPI.COBSettings(
-            isf: 3.1, carbHalfLife: 50, maxCOBDuration: 300,
+            carbHalfLife: 50, maxCOBDuration: 300,
             bodyWeightKg: 68.0
         )
         let data    = try JSONEncoder().encode(original)
         let decoded = try decoder.decode(BackendAPI.COBSettings.self, from: data)
 
-        XCTAssertEqual(decoded.isf,           original.isf,           accuracy: 0.001)
+        XCTAssertEqual(decoded.isfLunch,      original.isfLunch,           accuracy: 0.001)
         XCTAssertEqual(decoded.carbHalfLife,  original.carbHalfLife,  accuracy: 0.001)
         XCTAssertEqual(decoded.maxCOBDuration,original.maxCOBDuration,accuracy: 0.001)
         XCTAssertEqual(decoded.bodyWeightKg ?? 0, original.bodyWeightKg ?? 0, accuracy: 0.001,
@@ -162,7 +163,7 @@ final class BackendAPIHovorkaTests: XCTestCase {
     /// The window coefficients round-trip; the calculated ratio and removed fields are never sent.
     func testCOBSettings_roundTrip_preservesGramsPerUnit() throws {
         let original = BackendAPI.COBSettings(
-            isf: 2.2, carbHalfLife: 45, maxCOBDuration: 240,
+            carbHalfLife: 45, maxCOBDuration: 240,
             csfBreakfast: 2.0, csfLunch: 1.5, csfDinner: 2.5, csfNight: 3.0
         )
         let data = try JSONEncoder().encode(original)
@@ -434,7 +435,7 @@ final class BackendAPIHovorkaTests: XCTestCase {
     /// Nil bodyWeightKg -> binding returns population default 70 kg.
     func testBodyWeightBinding_get_nilReturnsDefault70() {
         let settings = BackendAPI.COBSettings(
-            isf: 2.2, carbHalfLife: 45, maxCOBDuration: 240,
+            carbHalfLife: 45, maxCOBDuration: 240,
             bodyWeightKg: nil
         )
         XCTAssertEqual(bodyWeightGet(from: settings), 70.0, accuracy: 0.001,
@@ -444,7 +445,7 @@ final class BackendAPIHovorkaTests: XCTestCase {
     /// Set bodyWeightKg -> binding returns the stored value.
     func testBodyWeightBinding_get_returnsStoredValue() {
         let settings = BackendAPI.COBSettings(
-            isf: 2.2, carbHalfLife: 45, maxCOBDuration: 240,
+            carbHalfLife: 45, maxCOBDuration: 240,
             bodyWeightKg: 88.0
         )
         XCTAssertEqual(bodyWeightGet(from: settings), 88.0, accuracy: 0.001,
@@ -454,7 +455,7 @@ final class BackendAPIHovorkaTests: XCTestCase {
     /// Setting a positive value stores it in bodyWeightKg.
     func testBodyWeightBinding_set_positiveValueStored() {
         var settings = BackendAPI.COBSettings(
-            isf: 2.2, carbHalfLife: 45, maxCOBDuration: 240,
+            carbHalfLife: 45, maxCOBDuration: 240,
             bodyWeightKg: nil
         )
         bodyWeightSet(65.0, into: &settings)
@@ -466,7 +467,7 @@ final class BackendAPIHovorkaTests: XCTestCase {
     /// Setting 0 clears bodyWeightKg to nil (use population default).
     func testBodyWeightBinding_set_zeroClears() {
         var settings = BackendAPI.COBSettings(
-            isf: 2.2, carbHalfLife: 45, maxCOBDuration: 240,
+            carbHalfLife: 45, maxCOBDuration: 240,
             bodyWeightKg: 75.0
         )
         bodyWeightSet(0, into: &settings)
@@ -478,7 +479,7 @@ final class BackendAPIHovorkaTests: XCTestCase {
     /// Setting a negative value also clears bodyWeightKg to nil.
     func testBodyWeightBinding_set_negativeClears() {
         var settings = BackendAPI.COBSettings(
-            isf: 2.2, carbHalfLife: 45, maxCOBDuration: 240,
+            carbHalfLife: 45, maxCOBDuration: 240,
             bodyWeightKg: 75.0
         )
         bodyWeightSet(-10.0, into: &settings)
@@ -491,7 +492,7 @@ final class BackendAPIHovorkaTests: XCTestCase {
     /// Updating weight value replaces the previous one.
     func testBodyWeightBinding_set_updatesExistingValue() {
         var settings = BackendAPI.COBSettings(
-            isf: 2.2, carbHalfLife: 45, maxCOBDuration: 240,
+            carbHalfLife: 45, maxCOBDuration: 240,
             bodyWeightKg: 70.0
         )
         bodyWeightSet(80.5, into: &settings)
@@ -509,7 +510,7 @@ final class BackendAPIHovorkaTests: XCTestCase {
     func testCOBSettings_legacyInit_noBodyWeight() {
         // This is the initialiser used in SettingsView's @State default.
         let settings = BackendAPI.COBSettings(
-            isf: 2.5, carbHalfLife: 60, maxCOBDuration: 240
+            carbHalfLife: 60, maxCOBDuration: 240
         )
         XCTAssertNil(settings.bodyWeightKg,
             "The 3-field memberwise init must leave bodyWeightKg nil - "
@@ -519,7 +520,7 @@ final class BackendAPIHovorkaTests: XCTestCase {
     /// The initializer with an explicit nil bodyWeightKg also compiles.
     func testCOBSettings_init_explicitNilBodyWeight() {
         let settings = BackendAPI.COBSettings(
-            isf: 2.5, carbHalfLife: 60, maxCOBDuration: 240,
+            carbHalfLife: 60, maxCOBDuration: 240,
             bodyWeightKg: nil
         )
         XCTAssertNil(settings.bodyWeightKg)
@@ -577,21 +578,19 @@ final class BackendAPIHovorkaTests: XCTestCase {
     func testRatioDisplay() {
         typealias C = BackendAPI.COBSettings
         // window override used: 10 * 1.0 / 2.0 = 5.0 (not the base ISF 3.0)
-        XCTAssertEqual(C.ratioDisplay(csf: 2.0, windowIsf: 1.0, baseIsf: 3.0).text, "5.0")
+        XCTAssertEqual(C.ratioDisplay(csf: 2.0, windowIsf: 1.0).text, "5.0")
         // nil override -> base ISF: 10 * 3.0 / 2.0 = 15.0
-        XCTAssertEqual(C.ratioDisplay(csf: 2.0, windowIsf: nil, baseIsf: 3.0).text, "15.0")
-        XCTAssertEqual(C.windowRatio(csf: 2.0, windowIsf: nil, baseIsf: 3.0) ?? 0, 15.0, accuracy: 1e-9)
         // no coefficient -> no ratio
-        XCTAssertEqual(C.ratioDisplay(csf: nil, windowIsf: 1.0, baseIsf: 3.0).text, "—")
-        XCTAssertNil(C.windowRatio(csf: nil, windowIsf: 1.0, baseIsf: 3.0))
-        XCTAssertFalse(C.ratioDisplay(csf: nil, windowIsf: 1.0, baseIsf: 3.0).outsideEnvelope)
+        XCTAssertEqual(C.ratioDisplay(csf: nil, windowIsf: 1.0).text, "—")
+        XCTAssertNil(C.calculatedRatio(isf: 1.0, csf: nil))
+        XCTAssertFalse(C.ratioDisplay(csf: nil, windowIsf: 1.0).outsideEnvelope)
         // envelope 3-30
-        XCTAssertFalse(C.ratioDisplay(csf: 2.0, windowIsf: 0.6, baseIsf: 3.0).outsideEnvelope)   // 3.0
-        XCTAssertFalse(C.ratioDisplay(csf: 2.0, windowIsf: 6.0, baseIsf: 3.0).outsideEnvelope)   // 30.0
-        let low = C.ratioDisplay(csf: 2.0, windowIsf: 0.5, baseIsf: 3.0)                          // 2.5
+        XCTAssertFalse(C.ratioDisplay(csf: 2.0, windowIsf: 0.6).outsideEnvelope)   // 3.0
+        XCTAssertFalse(C.ratioDisplay(csf: 2.0, windowIsf: 6.0).outsideEnvelope)   // 30.0
+        let low = C.ratioDisplay(csf: 2.0, windowIsf: 0.5)                          // 2.5
         XCTAssertTrue(low.outsideEnvelope)
         XCTAssertEqual(low.text, "2.5 — outside 3–30, dosing off")
-        XCTAssertTrue(C.ratioDisplay(csf: 0.2, windowIsf: 1.0, baseIsf: 3.0).outsideEnvelope)    // 50
+        XCTAssertTrue(C.ratioDisplay(csf: 0.2, windowIsf: 1.0).outsideEnvelope)    // 50
     }
 
     func testAcceptSuggestionBody_encodesIncludeRatios() throws {

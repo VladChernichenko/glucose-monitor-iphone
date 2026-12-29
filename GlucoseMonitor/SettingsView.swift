@@ -203,7 +203,7 @@ struct SettingsView: View {
     @State private var glucoseUnit = "mmol/L"
     @State private var insulinSummary = ""
     @State private var cobSettings = BackendAPI.COBSettings(
-        isf: 2.5, carbHalfLife: 60, maxCOBDuration: 240, bodyWeightKg: nil
+        carbHalfLife: 60, maxCOBDuration: 240, bodyWeightKg: nil
     )
     @State private var targetText = ""
     @State private var rescueText = ""
@@ -225,16 +225,16 @@ struct SettingsView: View {
     @State private var mealWindow = MealWindow.at(hour: Calendar.current.component(.hour, from: Date()))
 
     private func windowValues(_ window: MealWindow)
-        -> (isf: Binding<Double>, csf: Binding<Double?>, coefficient: Double?, sensitivity: Double?) {
+        -> (isf: Binding<Double>, csf: Binding<Double?>, coefficient: Double?, sensitivity: Double) {
         switch window {
         case .breakfast:
-            return (isfBreakfastBinding, csfBreakfastBinding, cobSettings.csfBreakfast, cobSettings.isfBreakfast)
+            return ($cobSettings.isfBreakfast, csfBreakfastBinding, cobSettings.csfBreakfast, cobSettings.isfBreakfast)
         case .lunch:
-            return (isfLunchBinding, csfLunchBinding, cobSettings.csfLunch, cobSettings.isfLunch)
+            return ($cobSettings.isfLunch, csfLunchBinding, cobSettings.csfLunch, cobSettings.isfLunch)
         case .dinner:
-            return (isfDinnerBinding, csfDinnerBinding, cobSettings.csfDinner, cobSettings.isfDinner)
+            return ($cobSettings.isfDinner, csfDinnerBinding, cobSettings.csfDinner, cobSettings.isfDinner)
         case .night:
-            return (isfNightBinding, csfNightBinding, cobSettings.csfNight, cobSettings.isfNight)
+            return ($cobSettings.isfNight, csfNightBinding, cobSettings.csfNight, cobSettings.isfNight)
         }
     }
 
@@ -598,8 +598,8 @@ struct SettingsView: View {
     }
 
     /// The read-only ratio row: calculated 10 x window ISF / CSF, flagged when dosing would be off.
-    private func ratioDisplay(csf: Double?, windowIsf: Double?) -> (text: String, outsideEnvelope: Bool) {
-        BackendAPI.COBSettings.ratioDisplay(csf: csf, windowIsf: windowIsf, baseIsf: cobSettings.isf)
+    private func ratioDisplay(csf: Double?, windowIsf: Double) -> (text: String, outsideEnvelope: Bool) {
+        BackendAPI.COBSettings.ratioDisplay(csf: csf, windowIsf: windowIsf)
     }
 
     /// Bridges the optional `bodyWeightKg` to the non-optional `Double` expected by `SettingsNumericRow`.
@@ -608,36 +608,6 @@ struct SettingsView: View {
         Binding(
             get: { cobSettings.bodyWeightKg ?? 70.0 },
             set: { cobSettings.bodyWeightKg = $0 > 0 ? $0 : nil }
-        )
-    }
-
-    /// Per-meal-window ISF overrides default to the autotuned `isf` until the user edits them;
-    /// any edit pins a manual override for that window (saved on "Save").
-    private var isfBreakfastBinding: Binding<Double> {
-        Binding(
-            get: { cobSettings.isfBreakfast ?? cobSettings.isf },
-            set: { cobSettings.isfBreakfast = $0 }
-        )
-    }
-
-    private var isfLunchBinding: Binding<Double> {
-        Binding(
-            get: { cobSettings.isfLunch ?? cobSettings.isf },
-            set: { cobSettings.isfLunch = $0 }
-        )
-    }
-
-    private var isfDinnerBinding: Binding<Double> {
-        Binding(
-            get: { cobSettings.isfDinner ?? cobSettings.isf },
-            set: { cobSettings.isfDinner = $0 }
-        )
-    }
-
-    private var isfNightBinding: Binding<Double> {
-        Binding(
-            get: { cobSettings.isfNight ?? cobSettings.isf },
-            set: { cobSettings.isfNight = $0 }
         )
     }
 

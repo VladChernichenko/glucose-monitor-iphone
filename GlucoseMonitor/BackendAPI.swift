@@ -215,18 +215,14 @@ enum BackendAPI {
     /// `bodyWeightKg` scales the Hovorka volume of distribution (VG = 0.16 * kg)
     /// and non-insulin-dependent utilisation (F01 = 0.0097 × kg). Nil -> backend uses population default 70 kg.
     struct COBSettings: Codable {
-        var isf: Double
         var carbHalfLife: Double
         var maxCOBDuration: Double
         var bodyWeightKg: Double? = nil
-        /// Manual ISF override for 05:00-11:00 (mmol/L per unit). Nil = use autotuned `isf`.
-        var isfBreakfast: Double? = nil
-        /// Manual ISF override for 11:00-16:00 (mmol/L per unit). Nil = use autotuned `isf`.
-        var isfLunch: Double? = nil
-        /// Manual ISF override for 16:00-22:00 (mmol/L per unit). Nil = use autotuned `isf`.
-        var isfDinner: Double? = nil
-        /// Manual ISF override for 22:00-05:00 (mmol/L per unit). Nil = use autotuned `isf`.
-        var isfNight: Double? = nil
+        /// ISF (mmol/L per unit) by time of day: 05-11, 11-16, 16-22 and 22-05. There is no all-day value.
+        var isfBreakfast: Double = 1.0
+        var isfLunch: Double = 1.0
+        var isfDinner: Double = 1.0
+        var isfNight: Double = 1.0
         /// Glucose target in mmol/L (4.4-10.0). Nil = not sent, so the backend keeps its stored value (default 5.55).
         var targetGlucoseMmol: Double? = nil
         /// Rescue carbs in grams (5-40). Nil = not sent, so the backend keeps its stored value (default 15).
@@ -245,7 +241,7 @@ enum BackendAPI {
         var gramsPerUnitNight: Double? = nil
 
         enum CodingKeys: String, CodingKey {
-            case isf, carbHalfLife, maxCOBDuration, bodyWeightKg
+            case carbHalfLife, maxCOBDuration, bodyWeightKg
             case isfBreakfast, isfLunch, isfDinner, isfNight
             case targetGlucoseMmol, rescueCarbsG
             case csfBreakfast, csfLunch, csfDinner, csfNight
@@ -254,14 +250,13 @@ enum BackendAPI {
 
         func encode(to encoder: Encoder) throws {
             var c = encoder.container(keyedBy: CodingKeys.self)
-            try c.encode(isf, forKey: .isf)
             try c.encode(carbHalfLife, forKey: .carbHalfLife)
             try c.encode(maxCOBDuration, forKey: .maxCOBDuration)
             try c.encodeIfPresent(bodyWeightKg, forKey: .bodyWeightKg)
-            try c.encodeIfPresent(isfBreakfast, forKey: .isfBreakfast)
-            try c.encodeIfPresent(isfLunch, forKey: .isfLunch)
-            try c.encodeIfPresent(isfDinner, forKey: .isfDinner)
-            try c.encodeIfPresent(isfNight, forKey: .isfNight)
+            try c.encode(isfBreakfast, forKey: .isfBreakfast)
+            try c.encode(isfLunch, forKey: .isfLunch)
+            try c.encode(isfDinner, forKey: .isfDinner)
+            try c.encode(isfNight, forKey: .isfNight)
             try c.encodeIfPresent(targetGlucoseMmol, forKey: .targetGlucoseMmol)
             try c.encodeIfPresent(rescueCarbsG, forKey: .rescueCarbsG)
             try c.encodeIfPresent(csfBreakfast, forKey: .csfBreakfast)
@@ -277,15 +272,10 @@ enum BackendAPI {
             return 10 * isf / csf
         }
 
-        /// The calculated ratio of a window: 10 x (window ISF, else the base ISF) / CSF. Nil without a usable coefficient.
-        static func windowRatio(csf: Double?, windowIsf: Double?, baseIsf: Double) -> Double? {
-            calculatedRatio(isf: windowIsf ?? baseIsf, csf: csf)
-        }
-
         /// Settings ratio row: "x.x", "—" without a ratio, or "x.x — outside 3–30, dosing off" (flagged) when
         /// the backend would refuse to dose with it.
-        static func ratioDisplay(csf: Double?, windowIsf: Double?, baseIsf: Double) -> (text: String, outsideEnvelope: Bool) {
-            guard let ratio = windowRatio(csf: csf, windowIsf: windowIsf, baseIsf: baseIsf) else { return ("—", false) }
+        static func ratioDisplay(csf: Double?, windowIsf: Double) -> (text: String, outsideEnvelope: Bool) {
+            guard let ratio = calculatedRatio(isf: windowIsf, csf: csf) else { return ("—", false) }
             let outside = ratio < 3 - 1e-9 || ratio > 30 + 1e-9
             let text = String(format: "%.1f", ratio)
             return outside ? (text + " — outside 3–30, dosing off", true) : (text, false)
