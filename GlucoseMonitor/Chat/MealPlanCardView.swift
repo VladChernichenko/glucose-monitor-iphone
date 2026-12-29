@@ -33,6 +33,7 @@ struct MealPlanCardView: View {
     @State private var showReplan = false
     @State private var macroSheet: MacroSheetMode?
     @State private var showDoseEntry = false
+    @State private var showEarlier = false
     @State private var doseText = ""
     /// The re-forecast of the typed dose; `recheck` nil = the request failed.
     @State private var preview: (units: Double, recheck: BackendAPI.DoseRecheck?)?
@@ -42,6 +43,14 @@ struct MealPlanCardView: View {
             content(now: context.date)
         }
         .sheet(isPresented: $showDoseEntry) { doseSheet }
+        .sheet(isPresented: $showEarlier) {
+            EarlierMealSheet { picked in
+                let now = Date()
+                actions.onEat(nil, MealPlanRules.ateAtToSend(
+                    picked: MealPlanRules.earlierMealTime(picked: picked, now: now),
+                    lower: MealPlanRules.ateAtLowerBound(card.payload, now: now), now: now))
+            }
+        }
         .sheet(isPresented: $showReplan) {
             MealWeightSheet(items: replanSeed, grams: totalGrams) { actions.onReplan($0) }
         }
@@ -49,7 +58,7 @@ struct MealPlanCardView: View {
             let p = card.payload
             let now = Date()
             MealMacrosSheet(initial: p.meal ?? midMacros,
-                            title: mode == .late && p.phase != .took ? "Ate earlier" : "Edit meal",
+                            title: "Edit meal",
                             lower: MealPlanRules.ateAtLowerBound(p),
                             defaultTime: mode == .late ? MealPlanRules.lateMealDefault(p, now: now) : now) {
                 actions.onEat($0, $1)
@@ -142,7 +151,7 @@ struct MealPlanCardView: View {
             }
             actionButton((actions.activeInsulinUnits ?? 0) >= 0.05 ? "No extra insulin" : "Eat with no insulin",
                          icon: "fork.knife", style: .outline) { actions.onEat(nil, nil) }
-            actionButton("Ate earlier", icon: "clock.arrow.circlepath", style: .outline) { hideKeyboard(); macroSheet = .late }
+            actionButton("Ate earlier", icon: "clock.arrow.circlepath", style: .outline) { hideKeyboard(); showEarlier = true }
             actionButton("Not Eating", icon: nil, style: .muted, action: actions.onSkip)
         }
         .disabled(actions.isBusy)
@@ -638,6 +647,28 @@ struct MealWeightSheet: View {
 
 // MARK: - Edit meal: macros for Eating now
 
+/// "Ate earlier": only the time. The planned macros are logged as they are.
+struct EarlierMealSheet: View {
+    let onLog: (Date) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var time = Date()
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Text("Ate at").font(.headline)
+            DatePicker("Ate at", selection: $time, displayedComponents: [.hourAndMinute])
+                .datePickerStyle(.wheel)
+                .labelsHidden()
+            HStack(spacing: 8) {
+                Button("Cancel") { dismiss() }.buttonStyle(.cardOutline)
+                Button("Log meal") { onLog(time); dismiss() }.buttonStyle(.cardPrimary)
+            }
+        }
+        .padding(16)
+        .presentationDetents([.height(340)])
+    }
+}
+
 /// Adjust macros and the meal time, then log the meal (Eating now / late meal / without insulin).
 /// The time is bounded to [tookAt, or a day back, now], the backend's `ateAt` rule.
 struct MealMacrosSheet: View {
@@ -665,7 +696,7 @@ struct MealMacrosSheet: View {
                         field("Fiber", $fiber)
                     }
                     Section {
-                        DatePicker("Ate at", selection: $ateAt, in: timeRange, displayedComponents: [.date, .hourAndMinute])
+                        DatePicker("Ate at", selection: $ateAt, in: timeRange, displayedComponents: [.hourAndMinute])
                     }
                 }
                 .listRowBackground(DashboardTheme.card)

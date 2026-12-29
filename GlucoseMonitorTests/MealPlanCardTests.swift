@@ -581,6 +581,14 @@ final class MealPlanCardTests: XCTestCase {
         XCTAssertNil(MealPlanRules.ateAtToSend(picked: local("2026-10-31T13:20:00"), lower: lower, now: now))
     }
 
+    func testAPickedTimeLaterThanNowMeansYesterday() {
+        let now = local("2026-10-31T01:00:00")
+        XCTAssertEqual(MealPlanRules.earlierMealTime(picked: local("2026-10-31T00:30:00"), now: now),
+                       local("2026-10-31T00:30:00"))
+        XCTAssertEqual(MealPlanRules.earlierMealTime(picked: local("2026-10-31T23:00:00"), now: now),
+                       local("2026-10-30T23:00:00"))
+    }
+
     func testLateMealDefaultIsEatAt() throws {
         let p = try decodePayload(payloadJSON(state: "TOOK", extra: tookExtra))
         XCTAssertEqual(MealPlanRules.lateMealDefault(p, now: local("2026-10-31T14:00:00")), local("2026-10-31T12:16:00"))

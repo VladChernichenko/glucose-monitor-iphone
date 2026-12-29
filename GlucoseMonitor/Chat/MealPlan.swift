@@ -306,6 +306,11 @@ enum MealPlanRules {
         p.phase == .took ? p.tookAt : now.addingTimeInterval(-24 * 3600 + 60)
     }
 
+    /// A bare time picked for an earlier meal: later than now means that time yesterday.
+    static func earlierMealTime(picked: Date, now: Date) -> Date {
+        picked.timeIntervalSince(now) < 60 ? picked : picked.addingTimeInterval(-24 * 3600)
+    }
+
     /// The late-meal default: when the meal was due (eatAt), never after now.
     static func lateMealDefault(_ p: BackendAPI.MealPlanPayload, now: Date) -> Date {
         min(eatAt(p) ?? now, now)
