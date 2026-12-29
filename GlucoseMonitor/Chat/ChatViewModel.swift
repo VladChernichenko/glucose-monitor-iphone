@@ -194,17 +194,29 @@ final class ChatViewModel: ObservableObject {
             } else {
                 let fresh = Self.items(fromNewestFirst: page)
                 let freshIds = Set(fresh.map(\.id))
-                // Keep only what this session added (a message sent while loading), not the cached copy.
-                let added = items.filter { !cachedItemIds.contains($0.id) && !freshIds.contains($0.id) }
+                // Keep only what this session added (a message sent while loading), not the cached copy. A
+                // local bubble older than the newest server row is already in the page under its server id.
+                let newest = fresh.map(\.createdAt).max() ?? .distantPast
+                let added = items.filter {
+                    !cachedItemIds.contains($0.id) && !freshIds.contains($0.id)
+                        && !($0.id.hasPrefix("local-") && $0.createdAt <= newest)
+                }
                 items = fresh + added
                 cachedItemIds = []
                 hasMoreHistory = page.count >= pageSize
                 historyLoaded = true
             }
         } catch {
-            // Keep the cached copy (or nothing); the input still works and the next appearance retries.
+            // Keep the cached copy (or nothing); the input still works and reloadIfNeeded retries.
         }
         await hitRateLoaded
+    }
+
+    /// The chat page stays alive behind the other tabs, so nothing else would load again after a failed
+    /// first load: called when the tab is opened and when the app returns to the foreground.
+    func reloadIfNeeded() async {
+        guard !historyLoaded, !isSending else { return }
+        await loadInitial()
     }
 
     func loadOlder() async {
@@ -322,6 +334,8 @@ final class ChatViewModel: ObservableObject {
         // The stream's plan has no items; the stored payload does (Edit needs them).
         if let planId = streamedPlanId { streamedPlanId = nil; await refreshPlan(messageId: planId) }
         await loadHitRate() // a quick log can add a frozen snapshot
+        // Saves the newest page on the device; without it this exchange is missing from the next launch.
+        if historyLoaded { _ = try? await service.fetchHistory(before: nil, limit: pageSize) }
         return !sendFailed
     }
 

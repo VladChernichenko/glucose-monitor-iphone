@@ -304,6 +304,46 @@ final class ChatViewModelTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir.path), ["other.json"])
     }
 
+    func testAFailedFirstLoadIsRetriedWhenTheChatIsOpenedAgain() async {
+        let fake = FakeAssistantService()
+        fake.historyError = URLError(.notConnectedToInternet)
+        let vm = makeVM(fake)
+        await vm.loadInitial()
+        XCTAssertTrue(vm.items.isEmpty)
+
+        fake.historyError = nil
+        fake.pages = [[row("a", 1)]]
+        await vm.reloadIfNeeded()
+
+        XCTAssertEqual(vm.items.map(\.id), ["a"])
+        XCTAssertTrue(vm.historyLoaded)
+    }
+
+    func testReloadDoesNotDuplicateAMessageTheServerAlreadyHas() async {
+        let fake = FakeAssistantService()
+        fake.historyError = URLError(.notConnectedToInternet)
+        let vm = makeVM(fake)
+        await vm.loadInitial()
+        await vm.send(text: "hello", photo: nil)
+
+        fake.historyError = nil
+        // Stamped after the local bubbles: the server saved this exchange.
+        fake.pages = [[row("u", Date().timeIntervalSince1970 + 60, text: "hello")]]
+        await vm.reloadIfNeeded()
+
+        XCTAssertEqual(vm.items.map(\.id), ["u"])
+    }
+
+    func testSendingRefreshesTheCopyKeptOnTheDevice() async {
+        let fake = FakeAssistantService()
+        let vm = makeVM(fake)
+        await vm.loadInitial()
+        await vm.send(text: "hello", photo: nil)
+
+        // The real service saves every newest page it fetches.
+        XCTAssertEqual(fake.historyRequests.filter { $0.before == nil }.count, 2)
+    }
+
     func testLoadOlderPrependsAndKeepsAnchor() async {
         let fake = FakeAssistantService()
         fake.pages = [[row("m5", 500), row("m4", 400), row("m3", 300)],
