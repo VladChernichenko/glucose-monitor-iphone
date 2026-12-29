@@ -37,6 +37,18 @@ extension BackendAPI.IsfMealWindowSuggestion.WindowProposal {
     }
 }
 
+extension BackendAPI.IsfMealWindowSuggestion {
+    /// Why Apply is disabled; nil when nothing blocks it.
+    var applyBlockedText: String? {
+        switch applyBlockedReason {
+        case nil: return nil
+        case "verification": return "Apply is available after the current check ends."
+        case "decision": return "Decide on the previous change first."
+        default: return "Apply is not available right now."
+        }
+    }
+}
+
 /// ISF, carb coefficient and carb ratio for all four meal windows.
 struct CoefficientsGrid: View {
     let windows: [BackendAPI.IsfMealWindowSuggestion.WindowProposal]
@@ -83,8 +95,12 @@ struct CoefficientsGrid: View {
 extension BackendAPI.GlucoseCalculationsResponse.CoefficientsVerification {
     static let noteText = "Verifying new coefficients"
 
-    /// The backend's `active`, ended on device too: a cached response outlives its window.
-    func isActive(at now: Date) -> Bool { active && now < (verifiedUntil ?? .distantFuture) }
+    /// The backend's `active`. Without a status (an older backend) it is ended on device too, since a cached
+    /// response outlives its window. A running check is not: `verifiedUntil` is server time without a zone,
+    /// so in another zone the note would end hours early.
+    func isActive(at now: Date) -> Bool {
+        active && (status == "RUNNING" || now < (verifiedUntil ?? .distantFuture))
+    }
 
     /// "Applied 1 day ago. ... for 2 more days."; nil outside the window or without its dates.
     func cardText(at now: Date) -> String? {
@@ -124,8 +140,11 @@ final class TwinCoefficientsModel: ObservableObject {
         self.accept = accept
     }
 
-    /// Whether there is a proposal to write; the banner's `show`, cadence and morning rule don't matter here.
-    var canApply: Bool { !isBusy && suggestion?.proposalLines.isEmpty == false }
+    /// Whether there is a proposal to write and nothing blocks it; the banner's `show`, cadence and morning
+    /// rule don't matter here.
+    var canApply: Bool {
+        !isBusy && suggestion?.applyBlockedReason == nil && suggestion?.proposalLines.isEmpty == false
+    }
 
     /// Always the newest recalculation: proposals are not stored until accepted.
     func load() async {
@@ -164,6 +183,7 @@ struct TwinCoefficientsView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
+                VerificationVerdictCard { await model.load() }
                 if let text = appState.calculations?.coefficientsVerification?.cardText(at: Date()) {
                     verificationCard(text)
                 }
@@ -221,7 +241,11 @@ struct TwinCoefficientsView: View {
                 }
                 .buttonStyle(CardButtonStyle(isPrimary: true, color: .purple))
                 .disabled(!model.canApply)
-                if suggestion.proposalLines.isEmpty {
+                if let blocked = suggestion.applyBlockedText {
+                    Text(blocked)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else if suggestion.proposalLines.isEmpty {
                     Text("Nothing to apply right now.")
                         .font(.caption)
                         .foregroundStyle(.secondary)

@@ -501,6 +501,7 @@ struct DashboardView: View {
                                         }
                                     }
                                 }
+                                VerificationVerdictCard()
                                 if let suggestion = isfSuggestion, shouldShowIsfBanner(suggestion) {
                                     isfSuggestionBanner(suggestion)
                                 }
@@ -529,8 +530,11 @@ struct DashboardView: View {
             .reservesTabBarSpace()
             .background(DashboardTheme.background.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
-            // Applied here or on the Twin screen: the banner's proposal is gone.
-            .onChange(of: appState.coefficientsAppliedTick) { _ in isfSuggestion = nil }
+            // Applied, kept or restored here or on the Twin screen: the banner's proposal is out of date.
+            .onChange(of: appState.coefficientsAppliedTick) { _ in
+                isfSuggestion = nil
+                Task { await loadIsfSuggestion() }
+            }
             .sheet(isPresented: $showLongActing) {
                 LongActingInsulinSheet(
                     insulinName: appState.insulinPrefs?.longActingInsulin.displayName ?? "Long-acting insulin"
@@ -622,6 +626,11 @@ struct DashboardView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
             CoefficientsGrid(windows: suggestion.allWindowsOrdered)
+            if let blocked = suggestion.applyBlockedText {
+                Text(blocked)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             HStack(spacing: 10) {
                 Button {
                     Task { await dismissIsfSuggestion() }
@@ -641,7 +650,7 @@ struct DashboardView: View {
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(CardButtonStyle(isPrimary: true, color: .purple))
-                .disabled(isfSuggestionBusy)
+                .disabled(isfSuggestionBusy || suggestion.applyBlockedReason != nil)
             }
         }
         .padding()

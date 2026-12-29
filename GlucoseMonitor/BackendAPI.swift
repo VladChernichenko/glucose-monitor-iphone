@@ -425,8 +425,23 @@ enum BackendAPI {
             let active: Bool
             let acceptedAt: Date?
             let verifiedUntil: Date?
+            // Outcome of the check; all nil from an older backend or without a record.
+            /// RUNNING, AWAITING_DECISION, CLOSED_KEPT, CLOSED_RESTORED or CANCELLED.
+            let status: String?
+            /// BETTER, WORSE, SAME or NOT_ENOUGH_DATA.
+            let verdict: String?
+            let hypoTriggered: Bool?
+            let comparedPairs: Int?
+            let errorOldMmol: Double?
+            let errorNewMmol: Double?
+            let hypoBefore: Int?
+            let hypoAfter: Int?
+            let id: UUID?
 
-            enum CodingKeys: String, CodingKey { case active, acceptedAt, verifiedUntil }
+            enum CodingKeys: String, CodingKey {
+                case active, acceptedAt, verifiedUntil, status, verdict, hypoTriggered, comparedPairs
+                case errorOldMmol, errorNewMmol, hypoBefore, hypoAfter, id
+            }
 
             init(from decoder: Decoder) throws {
                 let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -434,6 +449,15 @@ enum BackendAPI {
                 // Local wall time without a zone, like `calculatedAt`.
                 acceptedAt = (try? c.decodeIfPresent(String.self, forKey: .acceptedAt)).flatMap { BackendAPI.parseBackendDate($0) }
                 verifiedUntil = (try? c.decodeIfPresent(String.self, forKey: .verifiedUntil)).flatMap { BackendAPI.parseBackendDate($0) }
+                status = try? c.decodeIfPresent(String.self, forKey: .status)
+                verdict = try? c.decodeIfPresent(String.self, forKey: .verdict)
+                hypoTriggered = try? c.decodeIfPresent(Bool.self, forKey: .hypoTriggered)
+                comparedPairs = try? c.decodeIfPresent(Int.self, forKey: .comparedPairs)
+                errorOldMmol = try? c.decodeIfPresent(Double.self, forKey: .errorOldMmol)
+                errorNewMmol = try? c.decodeIfPresent(Double.self, forKey: .errorNewMmol)
+                hypoBefore = try? c.decodeIfPresent(Int.self, forKey: .hypoBefore)
+                hypoAfter = try? c.decodeIfPresent(Int.self, forKey: .hypoAfter)
+                id = try? c.decodeIfPresent(UUID.self, forKey: .id)
             }
         }
 
@@ -961,6 +985,8 @@ enum BackendAPI {
         let minWeightedSamples: Double?
         let cadenceDays: Int?
         let nextEligibleAt: Date?
+        /// "verification" or "decision" while an earlier change blocks Apply; nil from an older backend.
+        let applyBlockedReason: String?
 
         static let introText = "Based on your recent data, we suggest refining ISF and carb coefficients by time of day. Review and apply, or dismiss for a few days."
 
@@ -1035,6 +1061,26 @@ enum BackendAPI {
     static func dismissIsfMealWindowSuggestion() async throws {
         try await performWithRefresh {
             let req = try authorizedRequest(path: "/api/isf/meal-windows/suggestion/dismiss", method: "POST")
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            try checkStatus(resp, data: data)
+        }
+    }
+
+    // MARK: - Coefficient verification
+
+    /// Puts back the coefficients used before the checked change. 409 when nothing awaits a decision.
+    static func restoreCoefficients() async throws {
+        try await answerVerification("restore")
+    }
+
+    /// Keeps the checked coefficients. 409 when nothing awaits a decision.
+    static func keepCoefficients() async throws {
+        try await answerVerification("keep")
+    }
+
+    private static func answerVerification(_ answer: String) async throws {
+        try await performWithRefresh {
+            let req = try authorizedRequest(path: "/api/isf/meal-windows/verification/\(answer)", method: "POST")
             let (data, resp) = try await URLSession.shared.data(for: req)
             try checkStatus(resp, data: data)
         }
