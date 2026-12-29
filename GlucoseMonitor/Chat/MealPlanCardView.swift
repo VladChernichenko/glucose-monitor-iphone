@@ -656,18 +656,13 @@ struct EarlierMealSheet: View {
     @State private var time = Date()
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 14) {
             Text("Ate at").font(.headline)
-            DatePicker("Ate at", selection: $time, displayedComponents: [.hourAndMinute])
-                .datePickerStyle(.wheel)
-                .labelsHidden()
-            HStack(spacing: 8) {
-                Button("Cancel") { dismiss() }.buttonStyle(.cardOutline)
-                Button("Log meal") { onLog(time); dismiss() }.buttonStyle(.cardPrimary)
-            }
+            DatePicker("Time", selection: $time, displayedComponents: [.hourAndMinute])
+            MiniWindowButtons(confirm: "Log meal", icon: "checkmark.circle.fill", isEnabled: true,
+                              onCancel: { dismiss() }) { onLog(time); dismiss() }
         }
-        .padding(16)
-        .presentationDetents([.height(340)])
+        .miniWindow(height: 200)
     }
 }
 
