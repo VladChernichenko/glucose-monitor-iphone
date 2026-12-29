@@ -44,6 +44,7 @@ extension BackendAPI.IsfMealWindowSuggestion {
         case nil: return nil
         case "verification": return "Apply is available after the current check ends."
         case "decision": return "Decide on the previous change first."
+        case "basal_first": return "Check your long-acting insulin first."
         default: return "Apply is not available right now."
         }
     }
@@ -127,15 +128,24 @@ enum TwinCoefficientsText {
 
 @MainActor
 final class TwinCoefficientsModel: ObservableObject {
+    enum ApplyOutcome: Equatable {
+        case applied
+        /// 409 with the server's reason; nothing was written and the newest suggestion is loaded.
+        case refused(String)
+        case failed
+        /// Nothing to apply, or another answer is on its way.
+        case ignored
+    }
+
     @Published private(set) var suggestion: BackendAPI.IsfMealWindowSuggestion?
     @Published private(set) var loadFailed = false
     @Published private(set) var isBusy = false
 
     private let fetch: () async throws -> BackendAPI.IsfMealWindowSuggestion
-    private let accept: () async throws -> Void
+    private let accept: (_ proposalToken: String?) async throws -> Void
 
     init(fetch: @escaping () async throws -> BackendAPI.IsfMealWindowSuggestion = { try await BackendAPI.fetchIsfMealWindowSuggestion() },
-         accept: @escaping () async throws -> Void = { try await BackendAPI.acceptIsfMealWindowSuggestion(includeRatios: true) }) {
+         accept: @escaping (_ proposalToken: String?) async throws -> Void = { try await BackendAPI.acceptIsfMealWindowSuggestion(proposalToken: $0) }) {
         self.fetch = fetch
         self.accept = accept
     }
@@ -157,18 +167,21 @@ final class TwinCoefficientsModel: ObservableObject {
         }
     }
 
-    /// True when the coefficients were written.
-    func apply() async -> Bool {
-        guard canApply else { return false }
+    /// `onRefused` reloads what else may explain a refusal; Apply stays disabled until it ends.
+    func apply(onRefused: () async -> Void = {}) async -> ApplyOutcome {
+        guard canApply else { return .ignored }
         isBusy = true
         defer { isBusy = false }
         do {
-            try await accept()
+            try await accept(suggestion?.proposalToken)
         } catch {
-            return false
+            guard let reason = BackendAPI.conflictReason(error) else { return .failed }
+            await load()
+            await onRefused()
+            return .refused(reason)
         }
         await load()
-        return true
+        return .applied
     }
 }
 
@@ -179,15 +192,22 @@ struct TwinCoefficientsView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
     @StateObject private var model = TwinCoefficientsModel()
+    @StateObject private var basalModel = BasalSuggestionModel()
 
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
-                VerificationVerdictCard { await model.load() }
+                VerificationVerdictCard {
+                    await model.load()
+                    await basalModel.load()
+                }
                 if let text = appState.calculations?.coefficientsVerification?.cardText(at: Date()) {
                     verificationCard(text)
                 }
                 coefficientsCard
+                BasalNightsCard(suggestion: basalModel.suggestion,
+                                // Apply waits for this check, so say what it needs even without its data.
+                                showsNeeds: basalModel.loadFailed && model.suggestion?.applyBlockedReason == "basal_first")
                 HStack {
                     Text("Forecast accuracy (14 days)")
                     Spacer()
@@ -208,6 +228,7 @@ struct TwinCoefficientsView: View {
             ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
         }
         .task { await model.load() }
+        .task { await basalModel.load() }
         .bannerHost()
     }
 
@@ -269,11 +290,13 @@ struct TwinCoefficientsView: View {
     }
 
     private func apply() async {
-        if await model.apply() {
+        switch await model.apply(onRefused: { await basalModel.load() }) {
+        case .applied:
             BannerCenter.shared.show(.success, "Coefficients applied.")
             await appState.coefficientsApplied()
-        } else {
-            BannerCenter.shared.show(.error, "Could not apply suggestion.")
+        case .refused(let reason): BannerCenter.shared.show(.warning, reason)
+        case .failed: BannerCenter.shared.show(.error, "Could not apply suggestion.")
+        case .ignored: break
         }
     }
 }

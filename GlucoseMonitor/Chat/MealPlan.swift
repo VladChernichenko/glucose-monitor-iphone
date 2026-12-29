@@ -468,7 +468,7 @@ enum MealPlanRules {
         return nil
     }
 
-    private static func serverMessage(_ body: String?) -> String? {
+    static func serverMessage(_ body: String?) -> String? {
         guard let data = body?.data(using: .utf8),
               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let message = obj["message"] as? String, !message.isEmpty else { return nil }

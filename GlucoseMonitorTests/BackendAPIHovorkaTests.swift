@@ -594,7 +594,7 @@ final class BackendAPIHovorkaTests: XCTestCase {
     }
 
     func testAcceptSuggestionBody_encodesIncludeRatios() throws {
-        let data = try JSONEncoder().encode(BackendAPI.AcceptSuggestionBody(includeRatios: true))
+        let data = try JSONEncoder().encode(BackendAPI.AcceptSuggestionBody(includeRatios: true, proposalToken: nil))
         XCTAssertEqual(String(data: data, encoding: .utf8), "{\"includeRatios\":true}")
     }
 
