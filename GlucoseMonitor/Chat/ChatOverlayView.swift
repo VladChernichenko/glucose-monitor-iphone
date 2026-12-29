@@ -53,8 +53,12 @@ struct ChatOverlayView: View {
             await model.loadInitial()
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
-            Task { await model.loadHitRate() }
+            Task {
+                await model.reloadIfNeeded()
+                await model.loadHitRate()
+            }
         }
+        .onChange(of: scrollToBottomTick) { _ in Task { await model.reloadIfNeeded() } }
         .sheet(isPresented: $showTwin) {
             NavigationStack { TwinCoefficientsView(hitRate: model.hitRate) }
                 .environmentObject(appState)
