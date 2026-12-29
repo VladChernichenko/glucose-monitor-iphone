@@ -100,6 +100,8 @@ extension BackendAPI {
         var description: String?
         var plannedAt: Date?
         var meal: MealMacros?
+        /// The weight the dose was taken for, once the portion was changed during the pause.
+        var dosedGrams: Double?
         var items: [MealPlanItem]?
         var plan: MealPlan?
         var doseValidUntil: Date?
@@ -136,7 +138,7 @@ extension BackendAPI {
             case userMessageId, language, state, description, plannedAt, meal, items, plan, doseValidUntil, tookAt
             case doseUnits, pauseMinutes, eatAt, overdueAt, doseNoteId, doseSource, advisedDoseUnits, eatenAt
             case mealNoteId, eatenMeal, skippedAt, supersededBy, supersededByNoteId, supersededAt, notesDeleted
-            case mealDeleted, labelNote
+            case mealDeleted, labelNote, dosedGrams
             case bannerBox = "banner"
         }
 
@@ -161,6 +163,8 @@ extension BackendAPI {
         /// `ateAt`: naive local time of a late meal; nil = now.
         case eating(MealMacros, ateAt: String?)
         case skip
+        /// Another total weight while the pause runs; logs nothing.
+        case portion(grams: Double)
     }
 
     static func mealPlanActionPath(messageId: String, action: MealPlanAction) -> String {
@@ -169,6 +173,7 @@ extension BackendAPI {
         case .took: return "/api/assistant/plans/\(id)/took"
         case .eating: return "/api/assistant/plans/\(id)/eating"
         case .skip: return "/api/assistant/plans/\(id)/skip"
+        case .portion: return "/api/assistant/plans/\(id)/portion"
         }
     }
 
@@ -188,6 +193,8 @@ extension BackendAPI {
             body["gi"] = m.gi ?? NSNull()
         case .skip:
             break
+        case .portion(let grams):
+            body["grams"] = grams
         }
         return (try? JSONSerialization.data(withJSONObject: body)) ?? Data("{}".utf8)
     }

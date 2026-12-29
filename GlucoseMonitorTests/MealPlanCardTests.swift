@@ -677,6 +677,16 @@ final class MealPlanCardTests: XCTestCase {
         XCTAssertEqual(BackendAPI.mealPlanActionPath(messageId: "a1", action: .skip), "/api/assistant/plans/a1/skip")
     }
 
+    func testPortionSendsOnlyTheNewWeight() throws {
+        XCTAssertEqual(BackendAPI.mealPlanActionPath(messageId: "a1", action: .portion(grams: 150)),
+                       "/api/assistant/plans/a1/portion")
+        let body = BackendAPI.mealPlanActionBody(.portion(grams: 150), clientTime: "2026-10-31T12:01:00",
+                                                 timezone: "Europe/Berlin")
+        let obj = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+        XCTAssertEqual(obj["grams"] as? Double, 150)
+        XCTAssertNil(obj["carbs"])
+    }
+
     // MARK: - Forecast chart (2026-11-26: an 8.8-9.7 curve drawn flat on a 2-10 axis)
 
     func testForecastYDomainFollowsTheCurveNotTheRangeBand() {

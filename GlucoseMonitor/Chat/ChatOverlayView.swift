@@ -86,6 +86,7 @@ struct ChatOverlayView: View {
             onEat: { macros, ateAt in Task { await model.eatPlan(messageId: id, macros: macros, ateAt: ateAt) } },
             onSkip: { Task { await model.skipPlan(messageId: id) } },
             onReplan: { items in Task { await model.replan(items: items) } },
+            onPortion: { grams in Task { await model.setPortion(messageId: id, grams: grams) } },
             bannerState: model.bannerState(id),
             onChooseDose: { units in Task { await model.chooseBannerDose(messageId: id, units: units) } },
             onConfirmRed: { model.confirmBannerRed(messageId: id) },

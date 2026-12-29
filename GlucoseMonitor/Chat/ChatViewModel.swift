@@ -539,6 +539,10 @@ final class ChatViewModel: ObservableObject {
         return nil
     }
 
+    func setPortion(messageId: String, grams: Double) async {
+        await runPlanAction(messageId: messageId, .portion(grams: grams))
+    }
+
     func skipPlan(messageId: String) async {
         await runPlanAction(messageId: messageId, .skip)
     }
