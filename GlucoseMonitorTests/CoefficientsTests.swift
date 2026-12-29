@@ -144,19 +144,251 @@ final class CoefficientsTests: XCTestCase {
     func testBlockedSuggestionCannotApply() async throws {
         let blocked = try blockedSuggestion("verification")
         var accepts = 0
-        let model = TwinCoefficientsModel(fetch: { blocked }, accept: { accepts += 1 })
+        let model = TwinCoefficientsModel(fetch: { blocked }, accept: { _ in accepts += 1 })
         await model.load()
         XCTAssertFalse(model.canApply)
-        let applied = await model.apply()
-        XCTAssertFalse(applied)
+        let outcome = await model.apply()
+        XCTAssertEqual(outcome, .ignored)
         XCTAssertEqual(accepts, 0)
     }
 
     func testBlockedReasonText() throws {
         XCTAssertEqual(try blockedSuggestion("verification").applyBlockedText, "Apply is available after the current check ends.")
         XCTAssertEqual(try blockedSuggestion("decision").applyBlockedText, "Decide on the previous change first.")
+        XCTAssertEqual(try blockedSuggestion("basal_first").applyBlockedText, "Check your long-acting insulin first.")
         XCTAssertEqual(try blockedSuggestion("something_new").applyBlockedText, "Apply is not available right now.")
         XCTAssertNil(try suggestion(changed).applyBlockedText)
+    }
+
+    // MARK: Proposal token
+
+    private func tokenSuggestion(_ token: String) throws -> BackendAPI.IsfMealWindowSuggestion {
+        try decoder.decode(BackendAPI.IsfMealWindowSuggestion.self,
+                           from: Data(#"{"show": true, "source": "TWIN", "proposalToken": "\#(token)", "windows": [\#(changed)]}"#.utf8))
+    }
+
+    private func conflict(_ message: String) -> Error {
+        GlucoseMonitorAPI.APIError.httpStatus(409, #"{"status":409,"message":"\#(message)"}"#)
+    }
+
+    @MainActor
+    func testApplySendsBackTheTokenOfTheShownSuggestion() async throws {
+        let shown = try tokenSuggestion("abc")
+        var sent: [String?] = []
+        let model = TwinCoefficientsModel(fetch: { shown }, accept: { sent.append($0) })
+        await model.load()
+        _ = await model.apply()
+        XCTAssertEqual(sent, ["abc"])
+    }
+
+    func testAcceptBodyCarriesTheTokenOnlyWhenThereIsOne() throws {
+        func body(_ token: String?) throws -> NSDictionary {
+            let data = try JSONEncoder().encode(BackendAPI.AcceptSuggestionBody(includeRatios: true, proposalToken: token))
+            return try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? NSDictionary)
+        }
+        XCTAssertEqual(try body("abc"), ["includeRatios": true, "proposalToken": "abc"])
+        XCTAssertEqual(try body(nil), ["includeRatios": true])
+        XCTAssertNil(try suggestion(changed).proposalToken)
+    }
+
+    @MainActor
+    func testConflictReloadsAndGivesTheServersReason() async throws {
+        var next = [try tokenSuggestion("old"), try tokenSuggestion("new")]
+        let error = conflict("The suggestion has changed, please review it again")
+        var sent: [String?] = []
+        let model = TwinCoefficientsModel(fetch: { next.removeFirst() }, accept: { sent.append($0); throw error })
+        await model.load()
+        let outcome = await model.apply()
+        XCTAssertEqual(outcome, .refused("The suggestion has changed, please review it again"))
+        XCTAssertEqual(model.suggestion?.proposalToken, "new")
+        XCTAssertEqual(sent, ["old"], "the new proposal is not applied by itself")
+    }
+
+    func testConflictReason() {
+        XCTAssertEqual(BackendAPI.conflictReason(conflict("Nothing to apply")), "Nothing to apply")
+        XCTAssertEqual(BackendAPI.conflictReason(GlucoseMonitorAPI.APIError.httpStatus(409, nil)),
+                       "This suggestion has changed. Please check it again.")
+        XCTAssertNil(BackendAPI.conflictReason(GlucoseMonitorAPI.APIError.httpStatus(500, #"{"message":"x"}"#)))
+    }
+
+    @MainActor
+    func testCarbOnlyWindowIsShownAndCanBeApplied() async throws {
+        let carbOnly = try suggestion(#"{"mealWindow":"DINNER","currentIsf":2.0,"hasData":false,"currentCsf":2.0,"proposedCsf":2.2,"ratioHasData":true,"currentGramsPerUnit":10.0,"impliedGramsPerUnit":9.1}"#)
+        let model = TwinCoefficientsModel(fetch: { carbOnly }, accept: { _ in })
+        await model.load()
+        XCTAssertTrue(model.canApply)
+        let w = try XCTUnwrap(carbOnly.windows.first)
+        XCTAssertEqual(w.isfCell, CoefficientCell(text: "2.00", kind: .same))
+        XCTAssertEqual(w.carbCoefficientCell, CoefficientCell(text: "2.00 → 2.20", kind: .changed))
+        XCTAssertEqual(w.carbRatioCell, CoefficientCell(text: "10.0 → 9.1", kind: .changed))
+    }
+
+    // MARK: Long-acting insulin
+
+    private func basal(_ verdict: String?, current: String = "20.0", proposed: String = "null", show: Bool = true,
+                       cleanNights: Int = 3, blockers: String = "") throws -> BackendAPI.BasalSuggestion {
+        let json = """
+        {"show":\(show),"stage":"BASAL","cleanNights":\(cleanNights),"blockers":[\(blockers)],
+         "verdict":\(verdict.map { "\"\($0)\"" } ?? "null"),"currentUnits":\(current),"proposedUnits":\(proposed),
+         "nights":[{"date":"2026-12-19","verdict":"RISING","startMmol":6.0,"endMmol":10.0,"hours":11.0}]}
+        """
+        return try decoder.decode(BackendAPI.BasalSuggestion.self, from: Data(json.utf8))
+    }
+
+    func testBasalPayloadDecodes() throws {
+        let s = try basal("RISING", proposed: "22")
+        XCTAssertTrue(s.show)
+        XCTAssertEqual(s.cleanNights, 3)
+        XCTAssertEqual(s.currentUnits, 20)
+        XCTAssertEqual(s.proposedUnits, 22)
+        let night = try XCTUnwrap(s.nights?.first)
+        XCTAssertEqual(night.dateText, "Dec 19")
+        XCTAssertEqual(night.changeText(unit: "mmol/L"), "6.0 → 10.0 mmol/L in 11 h")
+        XCTAssertEqual(night.changeText(unit: "mg/dL"), "108 → 180 mg/dL in 11 h")
+        XCTAssertEqual(night.verdictText, "Rose")
+    }
+
+    func testBasalStageShowsProgressAndBlockers() throws {
+        let s = try basal(nil, current: "null", cleanNights: 1,
+                          blockers: #""late_meal_or_dose","activity","sensor_gap","sick","no_basal_dose","something_new""#)
+        let card = try XCTUnwrap(s.card)
+        XCTAssertEqual(card.text, "First, let's check your long-acting insulin. Clean nights: 1 of 3.")
+        XCTAssertEqual(card.blockers, [
+            "Finish eating and correcting at least 5 hours before morning.",
+            "No activity in the evening.",
+            "Keep the sensor on all night.",
+            "Nights when you are sick don't count.",
+            "Log your long-acting dose.",
+        ])
+        XCTAssertFalse(card.canAccept)
+        XCTAssertFalse(card.isAboutDose)
+    }
+
+    func testBasalProposalTexts() throws {
+        let up = try XCTUnwrap(try basal("RISING", proposed: "22").card)
+        XCTAssertEqual(up.text, "Your night glucose rose on 3 clean nights. Consider 22 U of long-acting insulin instead of 20 U.")
+        XCTAssertTrue(up.canAccept)
+        XCTAssertTrue(up.isAboutDose)
+        let down = try XCTUnwrap(try basal("FALLING", current: "7.5", proposed: "6").card)
+        XCTAssertEqual(down.text, "Your night glucose fell on 3 clean nights. Consider 6 U of long-acting insulin instead of 7.5 U.")
+        XCTAssertTrue(down.canAccept)
+    }
+
+    func testBasalWithoutProposedUnitsCannotBeAccepted() throws {
+        let low = try XCTUnwrap(try basal("RISING").card)
+        XCTAssertEqual(low.text, "Your night glucose rose on 3 clean nights. You had a low recently, so a higher dose is not suggested.")
+        let minimum = try XCTUnwrap(try basal("FALLING", current: "1.0").card)
+        XCTAssertEqual(minimum.text, "Your night glucose fell on 3 clean nights. Your dose is already at the minimum, so a lower one can't be suggested.")
+        let split = "Your long-acting dose is logged as several injections, so no number can be suggested."
+        let splitUp = try XCTUnwrap(try basal("RISING", current: "null").card)
+        XCTAssertEqual(splitUp.text, "Your night glucose rose on 3 clean nights. " + split)
+        let splitDown = try XCTUnwrap(try basal("FALLING", current: "null").card)
+        XCTAssertEqual(splitDown.text, "Your night glucose fell on 3 clean nights. " + split)
+        for card in [low, minimum, splitUp, splitDown] {
+            XCTAssertFalse(card.canAccept)
+            XCTAssertTrue(card.isAboutDose)
+        }
+    }
+
+    func testBasalCardIsHidden() throws {
+        XCTAssertNil(try basal("RISING", proposed: "22", show: false).card)
+        XCTAssertNil(try basal(nil, show: false, cleanNights: 1).card)
+        XCTAssertNil(try basal("FLAT").card, "a flat verdict is only on the Twin screen")
+        XCTAssertNil(try basal("SOMETHING_NEW").card)
+    }
+
+    func testFlatNightsText() throws {
+        XCTAssertEqual(try basal("FLAT", show: false).flatText, "Long-acting dose looks right (3 flat nights).")
+        XCTAssertNil(try basal("RISING").flatText)
+        XCTAssertNil(try basal(nil, cleanNights: 2).flatText)
+    }
+
+    @MainActor
+    func testBasalNotFoundOldBackendAndOfflineShowNothing() async throws {
+        let errors: [Error] = [GlucoseMonitorAPI.APIError.httpStatus(404, nil), GlucoseMonitorAPI.APIError.httpStatus(500, nil),
+                               URLError(.notConnectedToInternet)]
+        for error in errors {
+            let model = BasalSuggestionModel(fetch: { throw error }, accept: {}, dismiss: {})
+            await model.load()
+            XCTAssertNil(model.suggestion)
+        }
+    }
+
+    @MainActor
+    func testFailedReloadTakesTheOldAdviceAway() async throws {
+        var answers: [BackendAPI.BasalSuggestion] = [try basal("RISING", proposed: "22")]
+        let model = BasalSuggestionModel(fetch: {
+            guard !answers.isEmpty else { throw URLError(.timedOut) }
+            return answers.removeFirst()
+        }, accept: {}, dismiss: {})
+        await model.load()
+        XCTAssertNotNil(model.suggestion)
+        await model.load()
+        XCTAssertNil(model.suggestion)
+    }
+
+    /// Signing out while the request is on its way must not bring the old user's dose back.
+    @MainActor
+    func testClearedWhileLoadingStaysEmpty() async throws {
+        let s = try basal("RISING", proposed: "22")
+        var clear: () -> Void = {}
+        let model = BasalSuggestionModel(fetch: { clear(); return s }, accept: {}, dismiss: {})
+        clear = { model.clear() }
+        await model.load()
+        XCTAssertNil(model.suggestion)
+    }
+
+    @MainActor
+    func testBasalButtonsAreBusyWhileAnswering() async throws {
+        let shown = try basal("RISING", proposed: "22"), hidden = try basal("RISING", show: false)
+        var calls: [String] = [], busy: [Bool] = []
+        var second: BasalSuggestionModel.Outcome?
+        var tapAgain: () async -> Void = {}
+        let model = BasalSuggestionModel(fetch: { calls.contains("accept") ? hidden : shown },
+                                         accept: { calls.append("accept"); await tapAgain() },
+                                         dismiss: { calls.append("dismiss") })
+        tapAgain = { busy.append(model.isBusy); second = await model.answer(.dismiss) }
+        await model.load()
+        let outcome = await model.answer(.accept)
+        XCTAssertEqual(outcome, .done)
+        XCTAssertEqual(busy, [true])
+        XCTAssertEqual(second, .ignored)
+        XCTAssertEqual(calls, ["accept"])
+        XCTAssertFalse(model.isBusy)
+        XCTAssertNil(model.suggestion?.card, "hidden after the answer")
+    }
+
+    @MainActor
+    func testBasalAcceptNeedsProposedUnits() async throws {
+        let low = try basal("RISING")
+        var calls: [String] = []
+        let model = BasalSuggestionModel(fetch: { low }, accept: { calls.append("accept") }, dismiss: { calls.append("dismiss") })
+        await model.load()
+        let accepted = await model.answer(.accept)
+        let dismissed = await model.answer(.dismiss)
+        XCTAssertEqual(accepted, .ignored)
+        XCTAssertEqual(dismissed, .done)
+        XCTAssertEqual(calls, ["dismiss"])
+    }
+
+    @MainActor
+    func testBasalConflictReloadsWithTheReasonAndFailureKeepsTheCard() async throws {
+        let shown = try basal("RISING", proposed: "22"), low = try basal("RISING")
+        let reason = conflict("A recent low glucose at night rules out an increase")
+        var fetches = 0
+        let refused = BasalSuggestionModel(fetch: { fetches += 1; return fetches == 1 ? shown : low },
+                                           accept: { throw reason }, dismiss: {})
+        await refused.load()
+        let outcome = await refused.answer(.accept)
+        XCTAssertEqual(outcome, .refused("A recent low glucose at night rules out an increase"))
+        XCTAssertEqual(refused.suggestion?.card?.canAccept, false)
+
+        let failing = BasalSuggestionModel(fetch: { shown }, accept: { throw URLError(.timedOut) }, dismiss: {})
+        await failing.load()
+        let failed = await failing.answer(.accept)
+        XCTAssertEqual(failed, .failed)
+        XCTAssertEqual(failing.suggestion?.card?.canAccept, true)
+        XCTAssertFalse(failing.isBusy)
     }
 
     // MARK: Accuracy row
@@ -174,12 +406,12 @@ final class CoefficientsTests: XCTestCase {
     func testApplyIsDisabledWhenThereIsNothingToApply() async throws {
         let nothing = try suggestion(#"{"mealWindow":"BREAKFAST","currentIsf":2.0,"hasData":false}"#)
         var accepts = 0
-        let model = TwinCoefficientsModel(fetch: { nothing }, accept: { accepts += 1 })
+        let model = TwinCoefficientsModel(fetch: { nothing }, accept: { _ in accepts += 1 })
         XCTAssertFalse(model.canApply, "nothing loaded yet")
         await model.load()
         XCTAssertFalse(model.canApply)
-        let applied = await model.apply()
-        XCTAssertFalse(applied)
+        let outcome = await model.apply()
+        XCTAssertEqual(outcome, .ignored)
         XCTAssertEqual(accepts, 0)
     }
 
@@ -187,11 +419,11 @@ final class CoefficientsTests: XCTestCase {
     func testApplyAcceptsAndReloads() async throws {
         let proposals = try suggestion(changed)
         var fetches = 0, accepts = 0
-        let model = TwinCoefficientsModel(fetch: { fetches += 1; return proposals }, accept: { accepts += 1 })
+        let model = TwinCoefficientsModel(fetch: { fetches += 1; return proposals }, accept: { _ in accepts += 1 })
         await model.load()
         XCTAssertTrue(model.canApply, "shown even though the banner's `show` is false")
-        let applied = await model.apply()
-        XCTAssertTrue(applied)
+        let outcome = await model.apply()
+        XCTAssertEqual(outcome, .applied)
         XCTAssertEqual(accepts, 1)
         XCTAssertEqual(fetches, 2)
         XCTAssertFalse(model.isBusy)
@@ -201,14 +433,14 @@ final class CoefficientsTests: XCTestCase {
     func testFailuresAreReported() async throws {
         struct Failed: Error {}
         let proposals = try suggestion(changed)
-        let offline = TwinCoefficientsModel(fetch: { throw Failed() }, accept: {})
+        let offline = TwinCoefficientsModel(fetch: { throw Failed() }, accept: { _ in })
         await offline.load()
         XCTAssertTrue(offline.loadFailed)
         XCTAssertFalse(offline.canApply)
-        let refused = TwinCoefficientsModel(fetch: { proposals }, accept: { throw Failed() })
+        let refused = TwinCoefficientsModel(fetch: { proposals }, accept: { _ in throw Failed() })
         await refused.load()
-        let applied = await refused.apply()
-        XCTAssertFalse(applied)
+        let outcome = await refused.apply()
+        XCTAssertEqual(outcome, .failed)
         XCTAssertTrue(refused.canApply, "the proposal stays for another try")
     }
 

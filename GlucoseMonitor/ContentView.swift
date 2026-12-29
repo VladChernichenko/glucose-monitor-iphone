@@ -472,6 +472,7 @@ struct DashboardView: View {
     @State private var noteToEdit: BackendAPI.GlucoseNote?
     @State private var isfSuggestion: BackendAPI.IsfMealWindowSuggestion?
     @State private var isfSuggestionBusy = false
+    @StateObject private var basalModel = BasalSuggestionModel()
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -502,6 +503,7 @@ struct DashboardView: View {
                                     }
                                 }
                                 VerificationVerdictCard()
+                                BasalSuggestionCard(model: basalModel)
                                 if let suggestion = isfSuggestion, shouldShowIsfBanner(suggestion) {
                                     isfSuggestionBanner(suggestion)
                                 }
@@ -518,7 +520,10 @@ struct DashboardView: View {
                             }
                             .padding()
                         }
-                        .refreshable { await appState.refreshAll() }
+                        .refreshable {
+                            await appState.refreshAll()
+                            await basalModel.load()
+                        }
                         // Tab opened: jump to the top without a vertical scroll animation.
                         .onChange(of: scrollTopTick) { _ in
                             var t = Transaction(); t.disablesAnimations = true
@@ -534,6 +539,15 @@ struct DashboardView: View {
             .onChange(of: appState.coefficientsAppliedTick) { _ in
                 isfSuggestion = nil
                 Task { await loadIsfSuggestion() }
+            }
+            // A night, a low or a new dose since the last look can change the advice.
+            .onChange(of: scenePhase) { phase in
+                guard phase == .active, appState.isAuthenticated else { return }
+                Task { await basalModel.load() }
+            }
+            .onChange(of: appState.isAuthenticated) { signedIn in
+                basalModel.clear()
+                if signedIn { Task { await basalModel.load() } }
             }
             .sheet(isPresented: $showLongActing) {
                 LongActingInsulinSheet(
@@ -596,6 +610,7 @@ struct DashboardView: View {
                     await appState.fetchNotes()
                 }
                 await loadIsfSuggestion()
+                await basalModel.load()
             }
         }
     }
@@ -643,7 +658,7 @@ struct DashboardView: View {
                 .disabled(isfSuggestionBusy)
 
                 Button {
-                    Task { await acceptIsfSuggestion() }
+                    Task { await acceptIsfSuggestion(suggestion) }
                 } label: {
                     Text("Apply")
                         .font(.subheadline.weight(.semibold))
@@ -674,16 +689,21 @@ struct DashboardView: View {
         }
     }
 
-    private func acceptIsfSuggestion() async {
+    private func acceptIsfSuggestion(_ shown: BackendAPI.IsfMealWindowSuggestion) async {
         isfSuggestionBusy = true
         defer { isfSuggestionBusy = false }
         do {
-            try await BackendAPI.acceptIsfMealWindowSuggestion(includeRatios: true)
+            try await BackendAPI.acceptIsfMealWindowSuggestion(proposalToken: shown.proposalToken)
             isfSuggestion = nil
             BannerCenter.shared.show(.success, "Coefficients applied.")
             await appState.coefficientsApplied()
         } catch {
-            appState.errorMessage = "Could not apply suggestion."
+            guard let reason = BackendAPI.conflictReason(error) else {
+                appState.errorMessage = "Could not apply suggestion."
+                return
+            }
+            await loadIsfSuggestion()
+            BannerCenter.shared.show(.warning, reason)
         }
     }
 

@@ -985,8 +985,11 @@ enum BackendAPI {
         let minWeightedSamples: Double?
         let cadenceDays: Int?
         let nextEligibleAt: Date?
-        /// "verification" or "decision" while an earlier change blocks Apply; nil from an older backend.
+        /// "verification" or "decision" while an earlier change blocks Apply, "basal_first" while the
+        /// long-acting dose has to be checked; nil from an older backend.
         let applyBlockedReason: String?
+        /// Names these proposals; sent back on accept so that nothing unseen is applied. Nil from an older backend.
+        let proposalToken: String?
 
         static let introText = "Based on your recent data, we suggest refining ISF and carb coefficients by time of day. Review and apply, or dismiss for a few days."
 
@@ -1047,12 +1050,14 @@ enum BackendAPI {
 
     struct AcceptSuggestionBody: Encodable {
         let includeRatios: Bool
+        let proposalToken: String?
     }
 
-    static func acceptIsfMealWindowSuggestion(includeRatios: Bool = true) async throws {
+    /// `proposalToken` is the one of the suggestion on screen. 409 when it changed since or may not be applied now.
+    static func acceptIsfMealWindowSuggestion(includeRatios: Bool = true, proposalToken: String?) async throws {
         try await performWithRefresh {
             var req = try authorizedRequest(path: "/api/isf/meal-windows/suggestion/accept", method: "POST")
-            req.httpBody = try JSONEncoder().encode(AcceptSuggestionBody(includeRatios: includeRatios))
+            req.httpBody = try JSONEncoder().encode(AcceptSuggestionBody(includeRatios: includeRatios, proposalToken: proposalToken))
             let (data, resp) = try await URLSession.shared.data(for: req)
             try checkStatus(resp, data: data)
         }
@@ -1061,6 +1066,71 @@ enum BackendAPI {
     static func dismissIsfMealWindowSuggestion() async throws {
         try await performWithRefresh {
             let req = try authorizedRequest(path: "/api/isf/meal-windows/suggestion/dismiss", method: "POST")
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            try checkStatus(resp, data: data)
+        }
+    }
+
+    /// Why the server refused with 409, in its own words; nil for any other error.
+    static func conflictReason(_ error: Error) -> String? {
+        guard case GlucoseMonitorAPI.APIError.httpStatus(409, let body) = error else { return nil }
+        return MealPlanRules.serverMessage(body) ?? "This suggestion has changed. Please check it again."
+    }
+
+    // MARK: - Long-acting insulin suggestion
+
+    /// Advice on the long-acting dose from the last clean nights. Only advice: the app never changes a dose.
+    struct BasalSuggestion: Decodable, Equatable {
+        /// Whether to show the card now; false for 3 days after an answer.
+        let show: Bool
+        /// How many of the latest clean nights agree, 0-3.
+        let cleanNights: Int?
+        /// Why recent nights did not count.
+        let blockers: [String]?
+        /// "FLAT", "RISING" or "FALLING" once three nights agree.
+        let verdict: String?
+        /// Nil without a dose, or when it is logged as several injections.
+        let currentUnits: Double?
+        /// Nil when there is no dose to suggest, whatever the verdict.
+        let proposedUnits: Int?
+        /// The latest clean nights, newest first.
+        let nights: [Night]?
+
+        struct Night: Decodable, Equatable, Identifiable {
+            /// The evening the night began on, "yyyy-MM-dd".
+            let date: String
+            let verdict: String
+            let startMmol: Double
+            let endMmol: Double
+            let hours: Double
+
+            var id: String { date }
+        }
+    }
+
+    /// 404 while the feature is off or the backend is older.
+    static func fetchBasalSuggestion() async throws -> BasalSuggestion {
+        try await performWithRefresh {
+            let req = try authorizedRequest(path: "/api/basal/suggestion")
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            try checkStatus(resp, data: data)
+            return try GlucoseMonitorAPI.jsonDecoder().decode(BasalSuggestion.self, from: data)
+        }
+    }
+
+    /// Records that the user has taken note of the suggested dose. 409 when none is shown.
+    static func acceptBasalSuggestion() async throws {
+        try await answerBasalSuggestion("accept")
+    }
+
+    /// Hides the card for 3 days. 409 when it is not shown.
+    static func dismissBasalSuggestion() async throws {
+        try await answerBasalSuggestion("dismiss")
+    }
+
+    private static func answerBasalSuggestion(_ answer: String) async throws {
+        try await performWithRefresh {
+            let req = try authorizedRequest(path: "/api/basal/suggestion/\(answer)", method: "POST")
             let (data, resp) = try await URLSession.shared.data(for: req)
             try checkStatus(resp, data: data)
         }
