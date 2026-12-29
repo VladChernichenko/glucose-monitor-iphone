@@ -149,9 +149,11 @@ struct MealPlanCardView: View {
                 }
                 actionButton(expired ? "Re-plan" : "Edit Weight", icon: "pencil", style: .outline) { hideKeyboard(); showReplan = true }
             }
-            actionButton((actions.activeInsulinUnits ?? 0) >= 0.05 ? "No extra insulin" : "Eat with no insulin",
-                         icon: "fork.knife", style: .outline) { actions.onEat(nil, nil) }
-            actionButton("Ate earlier", icon: "clock.arrow.circlepath", style: .outline) { hideKeyboard(); showEarlier = true }
+            HStack(spacing: 8) {
+                actionButton("Ate earlier", icon: "clock.arrow.circlepath", style: .outline) { hideKeyboard(); showEarlier = true }
+                actionButton((actions.activeInsulinUnits ?? 0) >= 0.05 ? "No extra insulin" : "Eat with no insulin",
+                             icon: "fork.knife", style: .outline) { actions.onEat(nil, nil) }
+            }
             actionButton("Not Eating", icon: nil, style: .muted, action: actions.onSkip)
         }
         .disabled(actions.isBusy)
