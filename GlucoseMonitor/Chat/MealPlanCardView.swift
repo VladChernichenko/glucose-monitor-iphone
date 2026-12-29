@@ -112,6 +112,9 @@ struct MealPlanCardView: View {
             }
         }
         macroGrid
+        if let note = card.payload.labelNote {
+            Text(note).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+        }
         if let dose {
             HStack(alignment: .firstTextBaseline) {
                 Text(MealPlanRules.doseText(dose))

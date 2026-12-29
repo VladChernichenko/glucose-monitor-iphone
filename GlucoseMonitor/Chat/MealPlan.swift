@@ -136,9 +136,12 @@ extension BackendAPI {
             case userMessageId, language, state, description, plannedAt, meal, items, plan, doseValidUntil, tookAt
             case doseUnits, pauseMinutes, eatAt, overdueAt, doseNoteId, doseSource, advisedDoseUnits, eatenAt
             case mealNoteId, eatenMeal, skippedAt, supersededBy, supersededByNoteId, supersededAt, notesDeleted
-            case mealDeleted
+            case mealDeleted, labelNote
             case bannerBox = "banner"
         }
+
+        /// What was read from the package (or saved for it) and for what weight.
+        var labelNote: String?
 
         var phase: MealPlanPhase? { MealPlanPhase(rawValue: state) }
 
