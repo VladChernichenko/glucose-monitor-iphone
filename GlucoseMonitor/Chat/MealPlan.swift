@@ -300,9 +300,10 @@ enum MealPlanRules {
         card.payload.phase == .planned && !isReplaced(card, newestPlanId: newestPlanId)
     }
 
-    /// Earliest meal time the backend accepts: tookAt (TOOK) or plannedAt (PLANNED).
-    static func ateAtLowerBound(_ p: BackendAPI.MealPlanPayload) -> Date? {
-        p.phase == .took ? p.tookAt : p.plannedAt
+    /// Earliest meal time the backend accepts: tookAt (TOOK), else a day back (a meal photographed
+    /// later), less a minute so the clamped value is still inside it when it arrives.
+    static func ateAtLowerBound(_ p: BackendAPI.MealPlanPayload, now: Date = Date()) -> Date? {
+        p.phase == .took ? p.tookAt : now.addingTimeInterval(-24 * 3600 + 60)
     }
 
     /// The late-meal default: when the meal was due (eatAt), never after now.

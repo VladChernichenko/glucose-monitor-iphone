@@ -49,7 +49,7 @@ struct MealPlanCardView: View {
             let p = card.payload
             let now = Date()
             MealMacrosSheet(initial: p.meal ?? midMacros,
-                            title: "Edit meal",
+                            title: mode == .late && p.phase != .took ? "Ate earlier" : "Edit meal",
                             lower: MealPlanRules.ateAtLowerBound(p),
                             defaultTime: mode == .late ? MealPlanRules.lateMealDefault(p, now: now) : now) {
                 actions.onEat($0, $1)
@@ -142,6 +142,7 @@ struct MealPlanCardView: View {
             }
             actionButton((actions.activeInsulinUnits ?? 0) >= 0.05 ? "No extra insulin" : "Eat with no insulin",
                          icon: "fork.knife", style: .outline) { actions.onEat(nil, nil) }
+            actionButton("Ate earlier", icon: "clock.arrow.circlepath", style: .outline) { hideKeyboard(); macroSheet = .late }
             actionButton("Not Eating", icon: nil, style: .muted, action: actions.onSkip)
         }
         .disabled(actions.isBusy)
@@ -638,7 +639,7 @@ struct MealWeightSheet: View {
 // MARK: - Edit meal: macros for Eating now
 
 /// Adjust macros and the meal time, then log the meal (Eating now / late meal / without insulin).
-/// The time is bounded to [tookAt or plannedAt, now], the backend's `ateAt` rule.
+/// The time is bounded to [tookAt, or a day back, now], the backend's `ateAt` rule.
 struct MealMacrosSheet: View {
     let initial: BackendAPI.MealMacros
     var title = "Edit meal"
@@ -664,7 +665,7 @@ struct MealMacrosSheet: View {
                         field("Fiber", $fiber)
                     }
                     Section {
-                        DatePicker("Ate at", selection: $ateAt, in: timeRange, displayedComponents: [.hourAndMinute])
+                        DatePicker("Ate at", selection: $ateAt, in: timeRange, displayedComponents: [.date, .hourAndMinute])
                     }
                 }
                 .listRowBackground(DashboardTheme.card)

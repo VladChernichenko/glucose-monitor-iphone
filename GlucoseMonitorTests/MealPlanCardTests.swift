@@ -585,8 +585,14 @@ final class MealPlanCardTests: XCTestCase {
         let p = try decodePayload(payloadJSON(state: "TOOK", extra: tookExtra))
         XCTAssertEqual(MealPlanRules.lateMealDefault(p, now: local("2026-10-31T14:00:00")), local("2026-10-31T12:16:00"))
         XCTAssertEqual(MealPlanRules.ateAtLowerBound(p), local("2026-10-31T12:01:00"))
+    }
+
+    /// A meal that could not be entered at the time: photographed later, logged when it was eaten.
+    func testAPlannedMealCanBeDatedUpToADayBack() throws {
         let planned = try decodePayload(payloadJSON(state: "PLANNED"))
-        XCTAssertEqual(MealPlanRules.ateAtLowerBound(planned), local("2026-10-31T12:00:00"))
+        let now = local("2026-10-31T14:00:00")
+        XCTAssertEqual(MealPlanRules.ateAtLowerBound(planned, now: now), local("2026-10-30T14:01:00"))
+        XCTAssertEqual(MealPlanRules.lateMealDefault(planned, now: now), now)
     }
 
     func testAteAtBoundRejectionShowsServerMessage() async throws {
