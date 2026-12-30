@@ -105,12 +105,11 @@ struct MealPlanCardView: View {
         .accessibilityElement(children: .contain)
     }
 
-    // MARK: Planned
+    // MARK: Analysis
 
+    /// What the meal is: before the dose and, at the weight chosen since, while the pause runs.
     @ViewBuilder
-    private func plannedSection(now: Date) -> some View {
-        let dose = MealPlanRules.advisedDose(card, now: now)
-        let expired = MealPlanRules.isExpired(card, now: now)
+    private var analysisSection: some View {
         Label("AI Nutrition Analysis", systemImage: "sparkles")
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(.secondary)
@@ -126,6 +125,15 @@ struct MealPlanCardView: View {
         if let note = card.payload.labelNote {
             Text(note).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    // MARK: Planned
+
+    @ViewBuilder
+    private func plannedSection(now: Date) -> some View {
+        let dose = MealPlanRules.advisedDose(card, now: now)
+        let expired = MealPlanRules.isExpired(card, now: now)
+        analysisSection
         if let dose {
             HStack(alignment: .firstTextBaseline) {
                 Text(MealPlanRules.doseText(dose))
@@ -444,11 +452,10 @@ struct MealPlanCardView: View {
     @ViewBuilder
     private func tookSection(now: Date, overdue: Bool) -> some View {
         let p = card.payload
-        HStack(alignment: .firstTextBaseline) {
-            Text(MealPlanRules.dosedLabel(p)).font(.subheadline.weight(.semibold))
-            Spacer()
-            if let d = p.description { Text(d).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
-        }
+        analysisSection
+        Text(MealPlanRules.dosedLabel(p))
+            .font(.subheadline.weight(.semibold))
+            .frame(maxWidth: .infinity, alignment: .leading)
         if overdue {
             Text("Meal not logged \u{00B7} \(p.doseUnits.map(MealPlanRules.doseText) ?? "the dose") is active. If you ate, log the meal; if not, eat something or tell me.")
                 .font(.subheadline)
