@@ -114,6 +114,12 @@ extension BackendAPI {
         /// "PLAN" | "USER_ENTERED".
         var doseSource: String?
         var advisedDoseUnits: Double?
+        /// Set when the dose was logged after the meal and the backend tied it to this plan.
+        var doseAfterMeal: Bool?
+        /// Extra doses after the first ("topped up"), oldest first; absent when none.
+        var topUps: [TopUp]?
+        /// First dose plus every top-up; present only with top-ups.
+        var totalDoseUnits: Double?
         var eatenAt: Date?
         var mealNoteId: String?
         var eatenMeal: MealMacros?
@@ -137,6 +143,7 @@ extension BackendAPI {
         private enum CodingKeys: String, CodingKey {
             case userMessageId, language, state, description, plannedAt, meal, items, plan, doseValidUntil, tookAt
             case doseUnits, pauseMinutes, eatAt, overdueAt, doseNoteId, doseSource, advisedDoseUnits, eatenAt
+            case doseAfterMeal, topUps, totalDoseUnits
             case mealNoteId, eatenMeal, skippedAt, supersededBy, supersededByNoteId, supersededAt, notesDeleted
             case mealDeleted, labelNote, dosedGrams
             case bannerBox = "banner"
@@ -146,6 +153,12 @@ extension BackendAPI {
         var labelNote: String?
 
         var phase: MealPlanPhase? { MealPlanPhase(rawValue: state) }
+
+        struct TopUp: Decodable, Equatable {
+            let noteId: String?
+            let units: Double
+            let at: Date?
+        }
 
         /// Not eating, or its meal (or everything it logged) was deleted.
         var isVoid: Bool { phase == .skipped || notesDeleted == true || mealDeleted == true }
@@ -387,6 +400,20 @@ enum MealPlanRules {
         text += " taken"
         if let tookAt = p.tookAt { text += " \(ChatFormatting.clock(tookAt))" }
         if p.doseSource == "USER_ENTERED" { text += " \u{00B7} logged, not advised" }
+        if let topUps = topUpsLabel(p) { text += "\n" + topUps }
+        return text
+    }
+
+    /// "Topped up +1.5 U 12:40 \u{00B7} total 5.5 U", or nil without top-ups.
+    static func topUpsLabel(_ p: BackendAPI.MealPlanPayload) -> String? {
+        guard let topUps = p.topUps, !topUps.isEmpty else { return nil }
+        let parts = topUps.map { t -> String in
+            var s = "+" + doseText(t.units)
+            if let at = t.at { s += " \(ChatFormatting.clock(at))" }
+            return s
+        }
+        var text = "Topped up " + parts.joined(separator: ", ")
+        if let total = p.totalDoseUnits { text += " \u{00B7} total \(doseText(total))" }
         return text
     }
 

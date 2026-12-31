@@ -103,6 +103,28 @@ final class MealPlanCardTests: XCTestCase {
         XCTAssertNotNil(p.plan)
     }
 
+    func testDecodesAndLabelsTopUps() throws {
+        let extra = """
+        ,"eatenAt":"2026-10-31T12:00:00","doseUnits":4.0,"doseNoteId":"n1","doseSource":"USER_ENTERED",
+         "doseAfterMeal":true,"totalDoseUnits":5.5,
+         "topUps":[{"noteId":"n2","units":1.5,"at":"2026-10-31T12:40:00"}]
+        """
+        let p = try decodePayload(payloadJSON(state: "EATEN", extra: extra))
+        XCTAssertEqual(p.topUps?.count, 1)
+        XCTAssertEqual(p.topUps?.first?.units, 1.5)
+        XCTAssertEqual(p.topUps?.first?.at, local("2026-10-31T12:40:00"))
+        XCTAssertEqual(p.totalDoseUnits, 5.5)
+        let label = try XCTUnwrap(MealPlanRules.topUpsLabel(p))
+        XCTAssertTrue(label.hasPrefix("Topped up +1.5 U"))
+        XCTAssertTrue(label.hasSuffix("total 5.5 U"))
+    }
+
+    func testNoTopUpsNoLabel() throws {
+        let p = try decodePayload(payloadJSON(state: "TOOK", extra: tookExtra))
+        XCTAssertNil(p.topUps)
+        XCTAssertNil(MealPlanRules.topUpsLabel(p))
+    }
+
     func testDecodesTookPayload() throws {
         let p = try decodePayload(payloadJSON(state: "TOOK", extra: tookExtra))
         XCTAssertEqual(p.phase, .took)

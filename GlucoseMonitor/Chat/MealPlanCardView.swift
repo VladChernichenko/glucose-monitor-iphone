@@ -523,6 +523,11 @@ struct MealPlanCardView: View {
                 Label(text, systemImage: "checkmark.circle.fill")
                     .font(.subheadline)
                     .foregroundStyle(.primary)
+                if let topUps = MealPlanRules.topUpsLabel(p) {
+                    Text(topUps)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
         }
     }
