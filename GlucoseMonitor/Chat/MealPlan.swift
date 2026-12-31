@@ -404,6 +404,12 @@ enum MealPlanRules {
         return text
     }
 
+    /// The dose on an eaten card: "4.0 U", or "4.0 U after meal" when it was logged after eating.
+    static func eatenDoseText(_ p: BackendAPI.MealPlanPayload) -> String? {
+        guard let dose = p.doseUnits else { return nil }
+        return doseText(dose) + (p.doseAfterMeal == true ? " after meal" : "")
+    }
+
     /// "Topped up +1.5 U 12:40 \u{00B7} total 5.5 U", or nil without top-ups.
     static func topUpsLabel(_ p: BackendAPI.MealPlanPayload) -> String? {
         guard let topUps = p.topUps, !topUps.isEmpty else { return nil }

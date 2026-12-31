@@ -119,6 +119,17 @@ final class MealPlanCardTests: XCTestCase {
         XCTAssertTrue(label.hasSuffix("total 5.5 U"))
     }
 
+    func testEatenDoseTextMarksDoseAfterMeal() throws {
+        let after = try decodePayload(payloadJSON(state: "EATEN",
+            extra: #","eatenAt":"2026-10-31T12:00:00","doseUnits":2.0,"doseAfterMeal":true"#))
+        XCTAssertEqual(MealPlanRules.eatenDoseText(after), "2.0 U after meal")
+        let before = try decodePayload(payloadJSON(state: "EATEN",
+            extra: #","eatenAt":"2026-10-31T12:00:00","doseUnits":4.5"#))
+        XCTAssertEqual(MealPlanRules.eatenDoseText(before), "4.5 U")
+        let none = try decodePayload(payloadJSON(state: "EATEN", extra: #","eatenAt":"2026-10-31T12:00:00""#))
+        XCTAssertNil(MealPlanRules.eatenDoseText(none))
+    }
+
     func testNoTopUpsNoLabel() throws {
         let p = try decodePayload(payloadJSON(state: "TOOK", extra: tookExtra))
         XCTAssertNil(p.topUps)
