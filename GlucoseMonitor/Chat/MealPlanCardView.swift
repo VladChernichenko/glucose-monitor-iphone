@@ -508,7 +508,7 @@ struct MealPlanCardView: View {
         var text = "Meal \(fmt(m?.carbs)) g"
         if let m { text += " (fat \(fmt(m.fat)), protein \(fmt(m.protein)), fiber \(fmt(m.fiber)))" }
         if let at = p.eatenAt { text += " at \(ChatFormatting.clock(at))" }
-        if let dose = p.doseUnits { text += " \u{00B7} \(MealPlanRules.doseText(dose))" }
+        if let dose = MealPlanRules.eatenDoseText(p) { text += " \u{00B7} \(dose)" }
         return VStack(alignment: .leading, spacing: 4) {
             if p.isVoid {
                 // The logged notes were deleted: keep the line as history, not as a live log.
