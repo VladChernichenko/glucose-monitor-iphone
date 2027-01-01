@@ -73,6 +73,7 @@ private struct SignInForm: View {
                     Button("Apply Cloudflare server") {
                         GlucoseMonitorAPI.storeLocalIP("")
                         GlucoseMonitorAPI.storeBackendBaseURL(cloudflareURL)
+                        WatchSessionBridge.shared.syncSettings()
                         status = "Backend set to Cloudflare tunnel."
                     }
                     .disabled(cloudflareURL.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -96,6 +97,7 @@ private struct SignInForm: View {
                         GlucoseMonitorAPI.storeLocalIP(localIP)
                         if !localIP.isEmpty {
                             GlucoseMonitorAPI.storeBackendBaseURL(GlucoseMonitorAPI.localBackendURL())
+                            WatchSessionBridge.shared.syncSettings()
                             status = "Backend set to local server."
                         }
                     }
