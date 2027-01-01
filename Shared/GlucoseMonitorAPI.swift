@@ -271,6 +271,10 @@ public enum GlucoseMonitorAPI {
         public let status: String?
         public let unit: String?
 
+        /// The badge band from the value itself, so Libre (backend status) and Nightscout readings
+        /// use the same bands. Falls back to `status` only when there is no value.
+        public var band: String? { GlucoseBand.status(value: value, unit: unit) ?? status }
+
         public init(timestamp: Date?, value: Double?, trend: Int?, trendArrow: String?, status: String?, unit: String?) {
             self.timestamp = timestamp
             self.value = value

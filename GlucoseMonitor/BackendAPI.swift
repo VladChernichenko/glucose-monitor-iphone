@@ -1581,12 +1581,7 @@ enum BackendAPI {
 
     static func glucoseStatus(_ value: Double?, unit: String?) -> String {
         guard let v = value else { return "unknown" }
-        let mgdl = GlucoseUnit.isMmol(unit) ? GlucoseUnit.mmolToMgdl(v) : v
-        switch mgdl {
-        case ..<54: return "critical"
-        case ..<70: return "low"
-        case ...180: return "normal"
-        default: return "high"
-        }
+        // Nightscout sgv is mg/dL unless the unit says mmol.
+        return GlucoseBand.status(mmol: GlucoseUnit.isMmol(unit) ? v : GlucoseUnit.mgdlToMmol(v))
     }
 }

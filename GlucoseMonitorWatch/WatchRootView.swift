@@ -201,12 +201,13 @@ private struct GlanceView: View {
     private var p: GlancePresentation { presentation }
 
     private var badge: (label: String, color: Color)? {
-        switch p.status {
-        case "critical": return ("Critical", .red)
-        case "low": return ("Low", .orange)
-        case "high": return ("High", Color(red: 0.95, green: 0.65, blue: 0.1))
-        case "normal": return ("Normal", .green)
-        default: return nil
+        guard let status = p.status, let label = GlucoseBand.label(status) else { return nil }
+        switch status {
+        case GlucoseBand.urgentLow, "critical": return (label, .red)
+        case GlucoseBand.low: return (label, .orange)
+        case GlucoseBand.high: return (label, Color(red: 0.95, green: 0.65, blue: 0.1))
+        case GlucoseBand.veryHigh: return (label, Color(red: 0.95, green: 0.4, blue: 0.05))
+        default: return (label, .green)
         }
     }
 

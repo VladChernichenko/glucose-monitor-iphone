@@ -835,7 +835,7 @@ struct DashboardView: View {
                                 }
 
                             HStack(alignment: .center, spacing: 10) {
-                                if let status = r.status, !hideCurrent {
+                                if let status = r.band, !hideCurrent {
                                     statusBadge(status)
                                 }
                                 if !hideCurrent, let arrow = r.trendArrow,
@@ -1341,12 +1341,15 @@ struct DashboardView: View {
     private func statusBadge(_ status: String) -> some View {
         let label: String
         let color: Color
+        // Red is kept for lows; highs are amber and a very high a deeper orange.
         switch status.lowercased() {
-        case "critical": label = "Critical"; color = .red
-        case "low":      label = "Low";      color = .orange
-        case "high":     label = "High";     color = Color(red: 0.85, green: 0.55, blue: 0)
-        default:         label = "Normal";   color = .green
+        case GlucoseBand.urgentLow, "critical": color = .red
+        case GlucoseBand.low:      color = .orange
+        case GlucoseBand.high:     color = Color(red: 0.85, green: 0.55, blue: 0)
+        case GlucoseBand.veryHigh: color = Color(red: 0.85, green: 0.35, blue: 0)
+        default:                   color = .green
         }
+        label = GlucoseBand.label(status) ?? "Normal"
         return Text(label)
             .font(.caption.bold())
             .padding(.horizontal, 10)

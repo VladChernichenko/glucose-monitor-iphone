@@ -68,9 +68,9 @@ enum GlucoseActivityFormat {
 
     static func color(_ s: GlucoseActivityAttributes.ContentState, stale: Bool) -> Color {
         if stale { return .gray }
-        switch s.status {
-        case "low", "critical": return Color(red: 1.0, green: 0.35, blue: 0.35)
-        case "high": return Color(red: 1.0, green: 0.65, blue: 0.25)
+        switch s.status ?? "" {
+        case GlucoseBand.urgentLow, GlucoseBand.low: return Color(red: 1.0, green: 0.35, blue: 0.35)
+        case GlucoseBand.high, GlucoseBand.veryHigh, "critical": return Color(red: 1.0, green: 0.65, blue: 0.25)
         default: return good
         }
     }

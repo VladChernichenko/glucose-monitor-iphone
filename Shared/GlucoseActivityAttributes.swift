@@ -15,7 +15,7 @@ struct GlucoseActivityAttributes: ActivityAttributes {
         var arrow: String?
         /// Change since the previous reading, in `unit`.
         var delta: Double?
-        /// "normal", "low", "high", "critical".
+        /// A `GlucoseBand` status: "urgent_low", "low", "normal", "high", "very_high".
         var status: String?
         var cobGrams: Double?
         var iobUnits: Double?

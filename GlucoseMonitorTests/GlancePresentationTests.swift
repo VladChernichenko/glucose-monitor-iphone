@@ -199,3 +199,43 @@ final class GlancePresentationTests: XCTestCase {
         XCTAssertEqual(calls.last?.1, ["accessToken": "new-a", "refreshToken": "new-r"])
     }
 }
+
+/// One set of bands on every screen: "critical" used to mean an urgent low on the phone's
+/// Nightscout path and a high on the watch, the widgets and the backend's Libre status.
+final class GlucoseBandTests: XCTestCase {
+
+    func test_bandEdges_mmol() {
+        XCTAssertEqual(GlucoseBand.status(mmol: 2.9), "urgent_low")
+        XCTAssertEqual(GlucoseBand.status(mmol: 3.0), "low")
+        XCTAssertEqual(GlucoseBand.status(mmol: 3.8), "low")
+        XCTAssertEqual(GlucoseBand.status(mmol: 3.9), "normal")
+        XCTAssertEqual(GlucoseBand.status(mmol: 9.9), "normal")
+        XCTAssertEqual(GlucoseBand.status(mmol: 10.0), "high")
+        XCTAssertEqual(GlucoseBand.status(mmol: 13.9), "very_high")
+    }
+
+    func test_phoneWatchAndWidgetAgree() {
+        for mmol in stride(from: 2.05, through: 19.95, by: 0.1) { // halfway between band edges
+            let mgdl = GlucoseUnit.mmolToMgdl(mmol)
+            let expected = GlucoseBand.status(mmol: mmol)
+            XCTAssertEqual(GlancePresentation.status(mmol), expected, "watch at \(mmol)")
+            XCTAssertEqual(BackendAPI.glucoseStatus(mgdl, unit: "mg/dL"), expected, "phone at \(mmol)")
+        }
+    }
+
+    func test_readingBandIgnoresBackendCritical() {
+        // The backend's Libre status calls 15 mmol/L "critical"; the badge goes by the value.
+        let high = GlucoseMonitorAPI.LibreGlucoseCurrent(timestamp: nil, value: 15, trend: nil, trendArrow: nil,
+                                                         status: "critical", unit: "mmol/L")
+        XCTAssertEqual(high.band, "very_high")
+        let low = GlucoseMonitorAPI.LibreGlucoseCurrent(timestamp: nil, value: 50, trend: nil, trendArrow: nil,
+                                                        status: "critical", unit: "mg/dL")
+        XCTAssertEqual(low.band, "urgent_low")
+    }
+
+    func test_labels() {
+        XCTAssertEqual(GlucoseBand.label("urgent_low"), "Urgent low")
+        XCTAssertEqual(GlucoseBand.label("very_high"), "Very high")
+        XCTAssertNil(GlucoseBand.label("unknown"))
+    }
+}

@@ -180,7 +180,7 @@ extension LockScreenWidgetSnapshot {
         new.savedAt = at
         new.glucoseValue = GlucoseUnit.fromMmol(reading.mmol, displayUnit: glucoseUnit)
         new.trendArrow = TrendArrow.arrow(trend: reading.trend, direction: reading.direction, libreEntry: reading.libre)
-        new.status = reading.mmol < 3.9 ? "low" : reading.mmol < 10 ? "normal" : reading.mmol < 13.9 ? "high" : "critical"
+        new.status = GlucoseBand.status(mmol: reading.mmol)
         new.dataStale = glance.staleCause != "NONE"
         new.twoHourPredictionMmol = glance.twoHourPredictionMmol
         new.iobUnits = glance.iob

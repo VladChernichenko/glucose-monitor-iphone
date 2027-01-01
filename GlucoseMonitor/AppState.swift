@@ -580,7 +580,7 @@ final class AppState: ObservableObject {
             // Stale for any reason, or silent for 10 minutes: the widgets show dashes too.
             dataStale: libreDataStale
                 || Self.quietMinutes(lastReading: currentReading?.timestamp, now: Date()) != nil,
-            status: currentReading?.status
+            status: currentReading?.band
         )
         snap.save()
         QuietDataAlert.update(lastReading: currentReading?.timestamp)
