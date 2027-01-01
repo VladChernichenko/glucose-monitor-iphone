@@ -8,7 +8,7 @@ struct ChatOverlayView: View {
     var onMealLogged: (() -> Void)? = nil
     /// Bumped by the tab container when Chat is opened, to scroll to the latest message.
     var scrollToBottomTick: Int = 0
-    /// Set by the Dashboard's input row: focus the field or start a photo once Chat is open.
+    /// Set by the Dashboard's input row once something was typed or a photo picked there.
     var composeRequest: ChatComposeRequest? = nil
 
     @State private var draft = ""
@@ -63,12 +63,18 @@ struct ChatOverlayView: View {
         .onChange(of: scrollToBottomTick) { _ in Task { await model.reloadIfNeeded() } }
         .onChange(of: composeRequest) { request in
             guard let request else { return }
-            // Wait for the page swipe to finish: focus or a sheet asked for mid-animation is dropped.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                switch request.kind {
-                case .write: inputFocused = true
-                case .photo: pickFoodPhoto(second: false)
+            switch request.kind {
+            case .send(let text):
+                // Busy with an earlier message: keep the text in the field rather than dropping it.
+                if model.isSending {
+                    draft = text
+                } else {
+                    Task { await model.send(text: text, photo: nil) }
                 }
+            case .photo(let image):
+                // Attached, not sent: words or a side view can still be added before Send.
+                photo = image
+                secondPhoto = nil
             }
         }
         .sheet(isPresented: $showTwin) {
@@ -400,16 +406,23 @@ struct ChatOverlayView: View {
     }
 }
 
-/// What the Dashboard's input row asked Chat to do when it opens. A new id each tap, so the same kind
-/// twice in a row still fires.
+/// What was entered in the Dashboard's input row, handed to Chat. Compared by id, so the same text
+/// twice in a row still arrives.
 struct ChatComposeRequest: Equatable {
-    enum Kind { case write, photo }
+    enum Kind {
+        /// Typed text, sent as a chat message.
+        case send(String)
+        /// A photo, attached to the chat's field.
+        case photo(UIImage)
+    }
     let kind: Kind
     let id = UUID()
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
 }
 
 /// The chat's input row: camera, a bordered field and (when given) the send button. The Chat tab and
-/// the Dashboard both show it, so a note can be started from either.
+/// the Dashboard both show it, so a note can be written from either.
 struct ChatInputRow<Field: View>: View {
     static var placeholder: String { "Write or add a photo…" }
 
