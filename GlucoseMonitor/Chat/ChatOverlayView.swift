@@ -8,6 +8,8 @@ struct ChatOverlayView: View {
     var onMealLogged: (() -> Void)? = nil
     /// Bumped by the tab container when Chat is opened, to scroll to the latest message.
     var scrollToBottomTick: Int = 0
+    /// Set by the Dashboard's input row once something was typed or a photo picked there.
+    var composeRequest: ChatComposeRequest? = nil
 
     @State private var draft = ""
     @State private var photo: UIImage?
@@ -59,6 +61,26 @@ struct ChatOverlayView: View {
             }
         }
         .onChange(of: scrollToBottomTick) { _ in Task { await model.reloadIfNeeded() } }
+        .onChange(of: composeRequest) { request in
+            guard let request else { return }
+            switch request.kind {
+            case .send(let text):
+                // Busy with an earlier message: keep the text in the field rather than dropping it.
+                if model.isSending {
+                    draft = text
+                } else {
+                    Task { await model.send(text: text, photo: nil) }
+                }
+            case .photo(let image):
+                // Sent right away, like text. Busy with an earlier message: attach it instead.
+                if model.isSending {
+                    photo = image
+                    secondPhoto = nil
+                } else {
+                    Task { await model.send(text: "", photo: image) }
+                }
+            }
+        }
         .sheet(isPresented: $showTwin) {
             NavigationStack { TwinCoefficientsView(hitRate: model.hitRate) }
                 .environmentObject(appState)
@@ -295,31 +317,11 @@ struct ChatOverlayView: View {
             Divider()
             VStack(alignment: .leading, spacing: 8) {
                 photoPreview
-                HStack(alignment: .bottom, spacing: 10) {
-                    Button(action: { pickFoodPhoto(second: false) }) {
-                        Image(systemName: "camera")
-                            .font(.title2)
-                            .foregroundStyle(.secondary)
-                            .frame(width: 40, height: 40)
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(model.isSending)
-                    .accessibilityLabel("Scan food or add a photo")
+                ChatInputRow(disabled: model.isSending,
+                             onCamera: { pickFoodPhoto(second: false) },
+                             onSend: send,
+                             canSend: canSend) {
                     draftField
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 9)
-                        .background(DashboardTheme.bubble, in: RoundedRectangle(cornerRadius: 20))
-                        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.secondary.opacity(0.3)))
-                    Button(action: send) {
-                        Image(systemName: "paperplane.fill")
-                            .font(.system(size: 17, weight: .semibold))
-                            .foregroundStyle(canSend ? Color.black : Color.secondary)
-                            .frame(width: 40, height: 40)
-                            .background(canSend ? DashboardTheme.line : Color.secondary.opacity(0.18), in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(!canSend)
-                    .accessibilityLabel("Send")
                 }
             }
             .padding(.horizontal, 12)
@@ -373,7 +375,7 @@ struct ChatOverlayView: View {
     }
 
     private var draftField: some View {
-        TextField("Write or add a photo…", text: $draft, axis: .vertical)
+        TextField(ChatInputRow<EmptyView>.placeholder, text: $draft, axis: .vertical)
             .lineLimit(1...4)
             .focused($inputFocused)
             .keyboardHideAccessory()
@@ -405,5 +407,64 @@ struct ChatOverlayView: View {
         secondPhoto = nil
         inputFocused = false
         Task { await model.send(text: text, photo: image, secondPhoto: side) }
+    }
+}
+
+/// What was entered in the Dashboard's input row, handed to Chat. Compared by id, so the same text
+/// twice in a row still arrives.
+struct ChatComposeRequest: Equatable {
+    enum Kind {
+        /// Typed text, sent as a chat message.
+        case send(String)
+        /// A photo, sent as a chat message on its own.
+        case photo(UIImage)
+    }
+    let kind: Kind
+    let id = UUID()
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
+}
+
+/// The chat's input row: camera, a bordered field and (when given) the send button. The Chat tab and
+/// the Dashboard both show it, so a note can be written from either.
+struct ChatInputRow<Field: View>: View {
+    static var placeholder: String { "Write or add a photo…" }
+
+    var disabled = false
+    let onCamera: () -> Void
+    /// Send button; hidden when nil.
+    var onSend: (() -> Void)? = nil
+    var canSend = false
+    @ViewBuilder let field: () -> Field
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 10) {
+            Button(action: onCamera) {
+                Image(systemName: "camera")
+                    .font(.title2)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 40, height: 40)
+            }
+            .buttonStyle(.plain)
+            .disabled(disabled)
+            .accessibilityLabel("Scan food or add a photo")
+            field()
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+                .background(DashboardTheme.bubble, in: RoundedRectangle(cornerRadius: 20))
+                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.secondary.opacity(0.3)))
+            if let onSend {
+                Button(action: onSend) {
+                    Image(systemName: "paperplane.fill")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(canSend ? Color.black : Color.secondary)
+                        .frame(width: 40, height: 40)
+                        .background(canSend ? DashboardTheme.line : Color.secondary.opacity(0.18), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .disabled(!canSend)
+                .accessibilityLabel("Send")
+            }
+        }
     }
 }

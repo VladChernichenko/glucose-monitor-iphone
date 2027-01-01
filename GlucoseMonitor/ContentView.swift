@@ -32,6 +32,10 @@ struct ContentView: View {
     @State private var chatScrollBottomTick = 0
     /// Bumped when Settings is opened to scroll it to the top.
     @State private var settingsScrollTopTick = 0
+    /// Text or photo entered on the Dashboard's input row, handed to Chat.
+    @State private var chatComposeRequest: ChatComposeRequest?
+    /// The Dashboard's own input row has the keyboard; it then sits on the keyboard like the chat's.
+    @State private var dashboardInputFocused = false
 
     var body: some View {
         // The pages follow the finger while swiping left/right; SwipeTabBar is the bottom tab bar.
@@ -39,9 +43,9 @@ struct ContentView: View {
         // (`reservesTabBarSpace()`) so its last item can always be scrolled clear of the bar.
         SwipePager(selection: $selectedTab, dragFraction: $swipeFraction, pageCount: Self.tabItems.count) { index in
             page(index)
-                // Only the chat gives the space back while the keyboard is up (its input sits on the keyboard);
+                // Only a page whose own input row has the keyboard gives the space back (that row sits on the keyboard);
                 // the other pages keep it, so a sheet's keyboard never leaves their last row under the bar.
-                .environment(\.tabBarInset, keyboardVisible && index == Self.chatTab ? 0 : tabBarHeight)
+                .environment(\.tabBarInset, keyboardVisible && ownsKeyboard(index) ? 0 : tabBarHeight)
         }
         .ignoresSafeArea(.container, edges: .bottom)
         .overlay(alignment: .bottom) {
@@ -202,15 +206,25 @@ private struct TabBarHeightKey: PreferenceKey {
 }
 
 extension ContentView {
+    /// The chat's input always sits on the keyboard; the Dashboard's only while its own field is focused,
+    /// so a sheet's keyboard never leaves the dashboard's last row under the bar.
+    fileprivate func ownsKeyboard(_ index: Int) -> Bool {
+        index == Self.chatTab || (index == Self.dashboardTab && dashboardInputFocused)
+    }
+
     @ViewBuilder
     fileprivate func page(_ index: Int) -> some View {
         switch index {
         case Self.dashboardTab:
-            DashboardView(selectedTab: $selectedTab, scrollTopTick: $dashboardScrollTopTick)
+            DashboardView(selectedTab: $selectedTab, scrollTopTick: $dashboardScrollTopTick,
+                          inputFocused: $dashboardInputFocused, onCompose: { kind in
+                chatComposeRequest = ChatComposeRequest(kind: kind)
+                withAnimation(.tabSwipe) { selectedTab = Self.chatTab }
+            })
         case Self.chatTab:
             ChatOverlayView(onMealLogged: {
                 withAnimation(.tabSwipe) { selectedTab = Self.dashboardTab }
-            }, scrollToBottomTick: chatScrollBottomTick)
+            }, scrollToBottomTick: chatScrollBottomTick, composeRequest: chatComposeRequest)
                 // A fresh chat per sign-in: the pager keeps pages (and their messages) alive across accounts.
                 .id(appState.isAuthenticated)
         default:
@@ -461,6 +475,14 @@ struct DashboardView: View {
     @EnvironmentObject var appState: AppState
     @Binding var selectedTab: Int
     @Binding var scrollTopTick: Int
+    /// Mirrors whether the dashboard's input field has the keyboard.
+    @Binding var inputFocused: Bool
+    /// Text sent or a photo picked on the input row: Chat takes it over and opens.
+    var onCompose: (ChatComposeRequest.Kind) -> Void = { _ in }
+    @State private var draft = ""
+    @FocusState private var fieldFocused: Bool
+    @State private var showFoodCamera = false
+    @State private var showFoodLibrary = false
     @State private var selectedGlycemicEvent: BackendAPI.GlycemicEvent?
     @State private var showExtendedForecast = false
     @State private var showLongActing = false
@@ -532,9 +554,23 @@ struct DashboardView: View {
                     }
                 }
             }
+            // The chat's input row, pinned just above the tab bar: a new note is one tap away.
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if appState.isAuthenticated { chatInputShortcut }
+            }
             .reservesTabBarSpace()
             .background(DashboardTheme.background.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
+            .onChange(of: fieldFocused) { inputFocused = $0 }
+            .fullScreenCover(isPresented: $showFoodCamera) {
+                CameraPickerView(isPresented: $showFoodCamera, sourceType: .camera,
+                                 hint: "Shoot from the top") { onCompose(.photo($0)) }
+                    .ignoresSafeArea()
+            }
+            .fullScreenCover(isPresented: $showFoodLibrary) {
+                CameraPickerView(isPresented: $showFoodLibrary, sourceType: .photoLibrary) { onCompose(.photo($0)) }
+                    .ignoresSafeArea()
+            }
             // Applied, kept or restored here or on the Twin screen: the banner's proposal is out of date.
             .onChange(of: appState.coefficientsAppliedTick) { _ in
                 isfSuggestion = nil
@@ -1388,6 +1424,46 @@ struct DashboardView: View {
         unit.lowercased().contains("mg") ? "mg/dL" : "mmol/L"
     }
 
+}
+
+// MARK: - Chat input row (dashboard)
+
+extension DashboardView {
+    /// Same camera, field and send button as on the Chat tab. Typing stays on the Dashboard; Chat opens
+    /// only once the text is sent or a photo is picked, and takes it over there.
+    var chatInputShortcut: some View {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        return VStack(spacing: 0) {
+            Divider()
+            ChatInputRow(onCamera: pickFoodPhoto,
+                         onSend: sendDraft,
+                         canSend: !text.isEmpty) {
+                TextField(ChatInputRow<EmptyView>.placeholder, text: $draft, axis: .vertical)
+                    .lineLimit(1...4)
+                    .focused($fieldFocused)
+                    .keyboardHideAccessory()
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+        }
+        .background(DashboardTheme.background)
+    }
+
+    private func sendDraft() {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        draft = ""
+        fieldFocused = false
+        onCompose(.send(text))
+    }
+
+    private func pickFoodPhoto() {
+        fieldFocused = false
+        FoodSourcePicker.present(
+            hint: "Shoot from the top",
+            onCamera: { FoodCameraAuth.requestAndRun { showFoodCamera = true } },
+            onLibrary: { showFoodLibrary = true })
+    }
 }
 
 // MARK: - Recent note row (dashboard)
