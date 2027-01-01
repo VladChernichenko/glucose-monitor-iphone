@@ -50,7 +50,7 @@ struct ChatOverlayView: View {
             }
             model.onSnoozePrompt = { [weak appState] in appState?.snoozeGlycemicPrompt() }
             syncPrompt()
-            model.syncSickMode(appState.sickMode)
+            model.syncSickMode(liveSickStatus)
             await model.loadInitial()
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
@@ -66,7 +66,8 @@ struct ChatOverlayView: View {
         }
         .onChange(of: appState.siteStepDoneTick) { _ in model.revealFollowUps() }
         .onChange(of: appState.visibleGlycemicPrompt) { _ in syncPrompt() }
-        .onChange(of: appState.sickMode) { status in model.syncSickMode(status) }
+        .onChange(of: appState.sickMode) { _ in model.syncSickMode(liveSickStatus) }
+        .onChange(of: appState.calculations != nil) { _ in model.syncSickMode(liveSickStatus) }
         .onChange(of: appState.notes.map(\.id)) { _ in Task { await model.refreshLoggedUndoState() } }
         .onChange(of: appState.preferredGlucoseUnit) { _ in syncPrompt() }
         .fullScreenCover(isPresented: $showFoodCamera) {
@@ -133,6 +134,14 @@ struct ChatOverlayView: View {
             isBusy: model.busyRemovalIds.contains(id),
             onRemove: { Task { await model.confirmRemoval(messageId: id) } },
             onKeep: { model.keepRemoval(messageId: id) })
+    }
+
+    /// The dashboard's sick mode status for cards restored from history. The server leaves sick mode out of
+    /// the calculations while it is off, so once calculations have loaded a missing status means off; before
+    /// that it is unknown (nil) and restored cards wait.
+    private var liveSickStatus: SickModeStatus? {
+        if let status = appState.sickMode { return status }
+        return appState.calculations != nil ? SickModeStatus(active: false) : nil
     }
 
     private func syncPrompt() {
