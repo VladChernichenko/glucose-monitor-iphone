@@ -502,8 +502,11 @@ struct DashboardView: View {
                                         }
                                     }
                                 }
-                                VerificationVerdictCard()
-                                BasalSuggestionCard(model: basalModel)
+                                // Coefficient checks and basal advice are advice: not in the App Store diary.
+                                if AppFlavor.advice {
+                                    VerificationVerdictCard()
+                                    BasalSuggestionCard(model: basalModel)
+                                }
                                 if let suggestion = isfSuggestion, shouldShowIsfBanner(suggestion) {
                                     isfSuggestionBanner(suggestion)
                                 }
