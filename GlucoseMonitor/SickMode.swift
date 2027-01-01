@@ -7,8 +7,27 @@ enum SickSeverity: String, Codable, CaseIterable {
     case moderate = "MODERATE"
     case severe = "SEVERE"
     case severeUnresponsive = "SEVERE_UNRESPONSIVE"
+    /// A level this app version doesn't know (a newer backend). Only ever decoded: never offered in a
+    /// picker, never in `allCases`, and never sent (encoding it throws).
+    case unknown = "UNKNOWN"
 
-    var selectable: Bool { self != .severeUnresponsive }
+    /// The levels this app knows; `unknown` is left out so no list built from the cases offers it.
+    static var allCases: [SickSeverity] { [.mild, .moderate, .severe, .severeUnresponsive] }
+
+    var selectable: Bool { self != .severeUnresponsive && self != .unknown }
+
+    init(from decoder: Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
+
+    func encode(to encoder: Encoder) throws {
+        guard self != .unknown else {
+            throw EncodingError.invalidValue(self, EncodingError.Context(
+                codingPath: encoder.codingPath, debugDescription: "An unknown sick severity is never sent"))
+        }
+        var c = encoder.singleValueContainer()
+        try c.encode(rawValue)
+    }
 }
 
 /// When the illness began, relative to now.
@@ -18,8 +37,8 @@ enum SickSince: String, Encodable {
     case yesterday = "YESTERDAY"
 }
 
-/// Server status of sick mode. Decoding fails (and so the dashboard drops it) on an unknown severity
-/// or a malformed `since`, the same tolerance as the watch strip.
+/// Server status of sick mode. An unknown severity reads as `.unknown`; decoding fails (and so the
+/// dashboard drops it) on a malformed `since`, the same tolerance as the watch strip.
 struct SickModeStatus: Decodable, Equatable {
     let active: Bool
     let severity: SickSeverity?

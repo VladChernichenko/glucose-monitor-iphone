@@ -12,6 +12,7 @@ enum SickModeText {
         case .moderate: return "moderate"
         case .severe: return "severe"
         case .severeUnresponsive: return "severe, not responding"
+        case .unknown: return "unknown level"
         }
     }
 
@@ -22,6 +23,7 @@ enum SickModeText {
         case .moderate: return -30
         case .severe: return -50
         case .severeUnresponsive: return -60
+        case .unknown: return 0
         }
     }
 
@@ -30,6 +32,7 @@ enum SickModeText {
         case .mild: return 0
         case .moderate: return 15
         case .severe, .severeUnresponsive: return 30
+        case .unknown: return 0
         }
     }
 
@@ -40,7 +43,7 @@ enum SickModeText {
     /// "Sick · moderate · day 2"
     static func title(_ s: SickModeStatus) -> String {
         var parts = ["Sick"]
-        if let sev = s.severity { parts.append(name(sev)) }
+        if let sev = s.severity, sev != .unknown { parts.append(name(sev)) }
         if let day = s.dayNumber { parts.append("day \(day)") }
         return parts.joined(separator: " · ")
     }
@@ -60,17 +63,22 @@ enum SickModeText {
         case .moderate: return "Fever 37.5–38.5 °C, body aches \(effect)"
         case .severe: return "Fever above 38.5 °C, infection \(effect)"
         case .severeUnresponsive: return "Severe, not responding \(effect)"
+        // Never offered in a picker, so never shown; no effect is claimed for a level the app doesn't know.
+        case .unknown: return "Unknown level"
         }
     }
 
     static func stepUpQuestion(_ to: SickSeverity?) -> String {
         guard let to else { return "" }
+        // A level this app doesn't know: ask without naming it or its effect.
+        if to == .unknown { return "Treat this as more severe illness?" }
         let level = to == .severeUnresponsive ? "severe illness, not responding" : "\(name(to)) illness"
         return "Treat this as \(level)? (ISF \(signed(isfPercent(to))))"
     }
 
     static func keepTitle(_ current: SickSeverity?) -> String {
-        "Keep \(current.map(name) ?? "current")"
+        let known = current.flatMap { level -> String? in level == .unknown ? nil : name(level) }
+        return "Keep \(known ?? "current")"
     }
 
     static func sinceTitle(_ s: SickSince) -> String {

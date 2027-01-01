@@ -42,11 +42,34 @@ final class SickModeDecodingTests: XCTestCase {
         XCTAssertNil(s.stepUp)
     }
 
-    func testUnknownSeverityDropsTheStatusNotTheDashboard() throws {
-        let bad = status.replacingOccurrences(of: "\"MODERATE\"", with: "\"EXTREME\"")
-        let r = try XCTUnwrap(BackendAPI.decodeGlucoseCalculationsResponse(from: calculations(sickMode: bad)))
-        XCTAssertNil(r.sickMode)
+    func testUnknownSeverityKeepsTheStatus() throws {
+        let newer = status.replacingOccurrences(of: "\"MODERATE\"", with: "\"EXTREME\"")
+        let r = try XCTUnwrap(BackendAPI.decodeGlucoseCalculationsResponse(from: calculations(sickMode: newer)))
+        XCTAssertEqual(r.sickMode?.active, true)
+        XCTAssertEqual(r.sickMode?.severity, .unknown)
         XCTAssertEqual(r.twoHourPrediction, 6.0)
+        let s = try XCTUnwrap(r.sickMode)
+        XCTAssertEqual(SickModeText.title(s), "Sick · day 2")
+    }
+
+    func testUnknownSeverityDecodesAsUnknown() throws {
+        let decoder = GlucoseMonitorAPI.jsonDecoder()
+        XCTAssertEqual(try decoder.decode([SickSeverity].self, from: Data(#"["MILD","EXTREME","SEVERE_UNRESPONSIVE"]"#.utf8)),
+                       [.mild, .unknown, .severeUnresponsive])
+        let stepUp = status.replacingOccurrences(of: "\"SEVERE\"", with: "\"CRITICAL\"")
+        let s = try decoder.decode(SickModeStatus.self, from: Data(stepUp.utf8))
+        XCTAssertEqual(s.stepUp?.toSeverity, .unknown)
+        XCTAssertEqual(SickModeText.stepUpQuestion(.unknown), "Treat this as more severe illness?")
+        XCTAssertEqual(SickModeText.keepTitle(.unknown), "Keep current")
+    }
+
+    func testUnknownSeverityIsNeverOfferedOrSent() throws {
+        XCTAssertFalse(SickSeverity.unknown.selectable)
+        XCTAssertFalse(SickSeverity.allCases.contains(.unknown))
+        XCTAssertFalse(SickModeText.pickerLevels.contains(.unknown))
+        XCTAssertEqual(SickSeverityPicker.initialSelection(mode: .change, current: .unknown), .severe)
+        XCTAssertThrowsError(try JSONEncoder().encode([SickSeverity.unknown]))
+        XCTAssertEqual(String(decoding: try JSONEncoder().encode([SickSeverity.moderate]), as: UTF8.self), #"["MODERATE"]"#)
     }
 
     func testDashboardCarriesSickModeWhenValid() throws {
