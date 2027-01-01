@@ -133,6 +133,37 @@ final class CoefficientsTests: XCTestCase {
         XCTAssertEqual(v.id, UUID(uuidString: "6F9619FF-8B86-D011-B42D-00C04FC964FF"))
     }
 
+    // MARK: Uncalibrated dosing inputs
+
+    func testUncalibratedDosingInputsDecode() throws {
+        let r = try calculations(#","uncalibratedDosingInputs":["insulin sensitivity","carb ratio"]"#)
+        XCTAssertEqual(r.uncalibratedDosingInputs, ["insulin sensitivity", "carb ratio"])
+        XCTAssertEqual(r.uncalibratedDosingNote, "Forecast uses default ISF and carb ratio. Set yours in Settings.")
+        XCTAssertNil(try calculations(#","uncalibratedDosingInputs":[]"#).uncalibratedDosingNote)
+        XCTAssertNil(try calculations(#","uncalibratedDosingInputs":null"#).uncalibratedDosingInputs)
+        XCTAssertNil(try calculations("").uncalibratedDosingNote)
+        // A malformed value drops only this field.
+        let bad = try calculations(#","uncalibratedDosingInputs":"carb ratio""#)
+        XCTAssertNil(bad.uncalibratedDosingInputs)
+        XCTAssertEqual(bad.twoHourPrediction, 6)
+    }
+
+    func testUncalibratedDosingText() {
+        typealias R = BackendAPI.GlucoseCalculationsResponse
+        XCTAssertEqual(R.uncalibratedDosingText(["insulin sensitivity"]),
+                       "Forecast uses default ISF. Set yours in Settings.")
+        XCTAssertEqual(R.uncalibratedDosingText(["carb ratio"]),
+                       "Forecast uses default carb ratio. Set yours in Settings.")
+        XCTAssertEqual(R.uncalibratedDosingText(["insulin sensitivity", "carb ratio", "basal rate"]),
+                       "Forecast uses default ISF, carb ratio and other dosing settings. Set yours in Settings.")
+        XCTAssertEqual(R.uncalibratedDosingText(["basal rate"]),
+                       "Forecast uses default dosing settings. Set yours in Settings.")
+        XCTAssertEqual(R.uncalibratedDosingText([" Carb Ratio ", "carb ratio"]),
+                       "Forecast uses default carb ratio. Set yours in Settings.")
+        XCTAssertNil(R.uncalibratedDosingText([]))
+        XCTAssertNil(R.uncalibratedDosingText([""]))
+    }
+
     // MARK: Blocked Apply
 
     private func blockedSuggestion(_ reason: String) throws -> BackendAPI.IsfMealWindowSuggestion {
