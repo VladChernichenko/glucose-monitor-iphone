@@ -29,7 +29,7 @@ struct GlancePresentation: Equatable {
     let rangeColor: RangeColor
     let stale: Banner?
     let strip: Banner?
-    /// The dashboard badge's name for the value ("low", "normal", "high", "critical"). Nil when stale.
+    /// The dashboard badge's name for the value (`GlucoseBand`: "urgent_low" ... "very_high"). Nil when stale.
     let status: String?
     /// "--" when the server's numbers can't be shown as current.
     let cobText: String
@@ -80,12 +80,9 @@ struct GlancePresentation: Equatable {
         }
     }
 
-    /// The backend's `glucoseStatus` thresholds, which the phone's badge shows.
+    /// The same bands as the phone's badge (`GlucoseBand`).
     static func status(_ mmol: Double) -> String {
-        if mmol < 3.9 { return "low" }
-        if mmol < 10.0 { return "normal" }
-        if mmol < 13.9 { return "high" }
-        return "critical"
+        GlucoseBand.status(mmol: mmol)
     }
 
     /// "→ Stable" as on the phone; nil for no or unknown arrow.

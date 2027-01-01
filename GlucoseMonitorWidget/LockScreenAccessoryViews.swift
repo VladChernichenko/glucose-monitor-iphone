@@ -598,11 +598,13 @@ struct HomeGlucoseView: View {
 
     /// The same names and colours as the dashboard badge.
     static func badge(_ status: String) -> (label: String, color: Color) {
+        let label = GlucoseBand.label(status) ?? "Normal"
         switch status.lowercased() {
-        case "critical": return ("Critical", .red)
-        case "low": return ("Low", .orange)
-        case "high": return ("High", Color(red: 0.95, green: 0.65, blue: 0.1))
-        default: return ("Normal", .green)
+        case GlucoseBand.urgentLow, "critical": return (label, .red)
+        case GlucoseBand.low: return (label, .orange)
+        case GlucoseBand.high: return (label, Color(red: 0.95, green: 0.65, blue: 0.1))
+        case GlucoseBand.veryHigh: return (label, Color(red: 0.95, green: 0.4, blue: 0.05))
+        default: return (label, .green)
         }
     }
 
