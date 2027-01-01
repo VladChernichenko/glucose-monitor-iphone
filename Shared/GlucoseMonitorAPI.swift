@@ -351,11 +351,33 @@ public enum GlucoseMonitorAPI {
             case .missingPatientId: return "Libre patient ID is not configured."
             case .missingToken: return "Not signed in. Use the iPhone app to sign in."
             case .httpStatus(let code, let body):
-                return "Server error (\(code)): \(body ?? "")"
+                // The server's own reason, never a raw JSON or HTML body.
+                guard let message = GlucoseMonitorAPI.errorMessage(fromBody: body) else { return "Server error (\(code))." }
+                // A rejected request (4xx) is worded for the user, so it is shown as it is; a server
+                // failure keeps its code.
+                return (400..<500).contains(code) ? message : "Server error (\(code)): \(message)"
             case .decoding(let err):
                 return "Could not read response: \(err.localizedDescription)"
             }
         }
+    }
+
+    /// Longest plain-text error body shown as is; anything longer is a page or a dump, not a reason.
+    static let maxPlainErrorLength = 200
+
+    /// A human message from an HTTP error body: the backend's JSON `message` ({status, error, message, path,
+    /// timestamp}) when present and non-empty, else a short plain-text body, else nil (empty, HTML, other
+    /// JSON, or too long).
+    public static func errorMessage(fromBody body: String?) -> String? {
+        guard let text = body?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+        if text.hasPrefix("{") || text.hasPrefix("[") {
+            guard let obj = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
+                  let message = (obj["message"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !message.isEmpty else { return nil }
+            return message
+        }
+        if text.hasPrefix("<") || text.count > maxPlainErrorLength { return nil }
+        return text
     }
 
     /// App Group `UserDefaults` only when this process has a provisioned container.

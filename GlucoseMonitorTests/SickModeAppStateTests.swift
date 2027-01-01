@@ -54,7 +54,7 @@ final class SickModeAppStateTests: XCTestCase {
         await s.startSickMode(.mild, since: .now)
         await s.changeSickSeverity(.severe)
         XCTAssertEqual(s.sickMode?.severity, .mild)
-        XCTAssertNotNil(s.errorMessage)
+        XCTAssertEqual(s.errorMessage, "Couldn't update sick mode: rejected")
     }
 
     func testCommandReturnsTheStatusOnSuccessAndNilOnFailure() async {
