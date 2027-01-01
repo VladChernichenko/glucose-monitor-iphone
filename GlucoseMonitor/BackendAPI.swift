@@ -360,6 +360,38 @@ enum BackendAPI {
         let forecastHorizonMinutes: Int?
         /// Set for a few days after new coefficients are accepted; nil from an older backend.
         let coefficientsVerification: CoefficientsVerification?
+        /// The user's dosing settings this forecast replaced with population defaults, as the backend names
+        /// them ("insulin sensitivity", "carb ratio"); nil or empty when it used only the user's own numbers.
+        let uncalibratedDosingInputs: [String]?
+
+        /// The note shown with the forecast when it was drawn with default dosing settings; nil when none.
+        var uncalibratedDosingNote: String? { Self.uncalibratedDosingText(uncalibratedDosingInputs ?? []) }
+
+        /// "Forecast uses default ISF and carb ratio. Set yours in Settings."; nil for an empty list. Names
+        /// this app version doesn't know read as "other dosing settings".
+        static func uncalibratedDosingText(_ inputs: [String]) -> String? {
+            var names: [String] = []
+            var hasUnknown = false
+            for raw in inputs {
+                let key = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                let name: String?
+                switch key {
+                case "": continue
+                case "insulin sensitivity", "isf": name = "ISF"
+                case "carb ratio": name = "carb ratio"
+                default: name = nil
+                }
+                if let name {
+                    if !names.contains(name) { names.append(name) }
+                } else {
+                    hasUnknown = true
+                }
+            }
+            if hasUnknown { names.append(names.isEmpty ? "dosing settings" : "other dosing settings") }
+            guard let last = names.last else { return nil }
+            let joined = names.count == 1 ? last : names.dropLast().joined(separator: ", ") + " and " + last
+            return "Forecast uses default \(joined). Set yours in Settings."
+        }
 
         /// Whether the forecast goes at least `minutes` ahead.
         func forecastReaches(_ minutes: Int) -> Bool { (forecastHorizonMinutes ?? Int.max) >= minutes }
@@ -478,7 +510,7 @@ enum BackendAPI {
             case activeCarbsOnBoard, activeInsulinOnBoard, twoHourPrediction, fourHourPrediction
             case eightHourPrediction
             case predictionTrend, confidence, factors, predictionPath, watch, sickMode, lateProteinRise
-            case forecastReliability, forecastHorizonMinutes, coefficientsVerification
+            case forecastReliability, forecastHorizonMinutes, coefficientsVerification, uncalibratedDosingInputs
         }
 
         init(from decoder: Decoder) throws {
@@ -498,6 +530,7 @@ enum BackendAPI {
             forecastReliability = try? c.decodeIfPresent(ForecastReliability.self, forKey: .forecastReliability)
             forecastHorizonMinutes = try? c.decodeIfPresent(Int.self, forKey: .forecastHorizonMinutes)
             coefficientsVerification = try? c.decodeIfPresent(CoefficientsVerification.self, forKey: .coefficientsVerification)
+            uncalibratedDosingInputs = try? c.decodeIfPresent([String].self, forKey: .uncalibratedDosingInputs)
         }
 
         private static func decodeFlexible(
