@@ -32,6 +32,8 @@ struct ContentView: View {
     @State private var chatScrollBottomTick = 0
     /// Bumped when Settings is opened to scroll it to the top.
     @State private var settingsScrollTopTick = 0
+    /// Last tap on the Dashboard's quick note bar; Chat focuses its field or starts a photo for it.
+    @State private var chatComposeRequest: ChatComposeRequest?
 
     var body: some View {
         // The pages follow the finger while swiping left/right; SwipeTabBar is the bottom tab bar.
@@ -206,11 +208,14 @@ extension ContentView {
     fileprivate func page(_ index: Int) -> some View {
         switch index {
         case Self.dashboardTab:
-            DashboardView(selectedTab: $selectedTab, scrollTopTick: $dashboardScrollTopTick)
+            DashboardView(selectedTab: $selectedTab, scrollTopTick: $dashboardScrollTopTick, onQuickNote: { kind in
+                chatComposeRequest = ChatComposeRequest(kind: kind)
+                withAnimation(.tabSwipe) { selectedTab = Self.chatTab }
+            })
         case Self.chatTab:
             ChatOverlayView(onMealLogged: {
                 withAnimation(.tabSwipe) { selectedTab = Self.dashboardTab }
-            }, scrollToBottomTick: chatScrollBottomTick)
+            }, scrollToBottomTick: chatScrollBottomTick, composeRequest: chatComposeRequest)
                 // A fresh chat per sign-in: the pager keeps pages (and their messages) alive across accounts.
                 .id(appState.isAuthenticated)
         default:
@@ -461,6 +466,8 @@ struct DashboardView: View {
     @EnvironmentObject var appState: AppState
     @Binding var selectedTab: Int
     @Binding var scrollTopTick: Int
+    /// Quick note bar tapped: open Chat and write, pick a photo, or go straight to the camera.
+    var onQuickNote: (ChatComposeRequest.Kind) -> Void = { _ in }
     @State private var selectedGlycemicEvent: BackendAPI.GlycemicEvent?
     @State private var showExtendedForecast = false
     @State private var showLongActing = false
@@ -531,6 +538,10 @@ struct DashboardView: View {
                         }
                     }
                 }
+            }
+            // Pinned just above the tab bar, so a new note is one tap away while reading the dashboard.
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if appState.isAuthenticated { quickNoteBar }
             }
             .reservesTabBarSpace()
             .background(DashboardTheme.background.ignoresSafeArea())
@@ -1388,6 +1399,37 @@ struct DashboardView: View {
         unit.lowercased().contains("mg") ? "mg/dL" : "mmol/L"
     }
 
+}
+
+// MARK: - Quick note bar (dashboard)
+
+extension DashboardView {
+    /// The chat's compact note bar as a shortcut: the field opens Chat ready to type, "+" asks camera or
+    /// library, the camera button goes straight to the camera. The note itself is written in Chat.
+    var quickNoteBar: some View {
+        CompactNoteBar(onAddPhoto: { onQuickNote(.photo) },
+                       onCamera: { onQuickNote(.camera) }) {
+            Button { onQuickNote(.write) } label: {
+                Text("New note")
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("New note")
+            .accessibilityHint("Opens the chat to write a note")
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .padding(.bottom, 6)
+        // Cards scrolled under the bar fade out instead of showing beside it.
+        .background {
+            LinearGradient(stops: [.init(color: DashboardTheme.background.opacity(0), location: 0),
+                                   .init(color: DashboardTheme.background, location: 0.5)],
+                           startPoint: .top, endPoint: .bottom)
+                .allowsHitTesting(false)
+        }
+    }
 }
 
 // MARK: - Recent note row (dashboard)
