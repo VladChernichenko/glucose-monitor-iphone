@@ -805,6 +805,23 @@ private struct TrianglePointer: Shape {
 
 /// The current reading typed from a glucometer, for when the sensor is silent.
 enum GlucometerEntry {
+    /// The comment a glucometer note is saved with; it is how such a note is told from food.
+    static let comment = "Glucometer"
+
+    /// A reading as shown to the user: whole mg/dL or one-decimal mmol/L, with the unit.
+    static func display(mmol: Double, unit: String) -> String {
+        GlucoseUnit.isMgdl(unit)
+            ? String(format: "%.0f mg/dL", GlucoseUnit.fromMmol(mmol, displayUnit: unit))
+            : String(format: "%.1f mmol/L", mmol)
+    }
+
+    /// The reading as typed into the field, without the unit.
+    static func fieldText(mmol: Double, unit: String) -> String {
+        GlucoseUnit.isMgdl(unit)
+            ? String(format: "%.0f", GlucoseUnit.fromMmol(mmol, displayUnit: unit))
+            : String(format: "%.1f", mmol)
+    }
+
     /// The typed value in mmol/L, or nil when it is not a plausible reading (1–25 mmol/L).
     static func mmol(from text: String, unit: String) -> Double? {
         let cleaned = text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
@@ -816,8 +833,78 @@ enum GlucometerEntry {
 
     static func note(mmol: Double, at date: Date) -> BackendAPI.NoteInput {
         BackendAPI.NoteInput(timestamp: BackendAPI.formatNoteTimestampForRequest(date), carbs: 0, insulin: 0,
-                             meal: "Other", comment: "Glucometer", glucoseValue: mmol,
+                             meal: "Other", comment: comment, glucoseValue: mmol,
                              absorptionMode: nil, nutritionProfile: nil)
+    }
+}
+
+extension BackendAPI.GlucoseNote {
+    /// A reading typed from a glucometer: a glucose value and nothing eaten or dosed. It is not a meal,
+    /// so it gets no food editor.
+    var isGlucometerReading: Bool {
+        guard !isActivity, !isLongActing, carbs <= 0, insulin <= 0, glucoseValue != nil else { return false }
+        let text = comment?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return text.caseInsensitiveCompare(GlucometerEntry.comment) == .orderedSame
+    }
+}
+
+/// Edits a saved glucometer reading: the value, or delete it. There is nothing else to a reading.
+struct GlucometerEditSheet: View {
+    let note: BackendAPI.GlucoseNote
+    let unit: String
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.dismiss) private var dismiss
+    @State private var text: String
+    @State private var isSaving = false
+    @State private var confirmDelete = false
+    private let editable: Bool
+
+    init(note: BackendAPI.GlucoseNote, unit: String) {
+        self.note = note
+        self.unit = unit
+        _text = State(initialValue: GlucometerEntry.fieldText(mmol: note.glucoseValue ?? 0, unit: unit))
+        editable = NoteEditPolicy.canEdit(note, now: Date())
+    }
+
+    private var reading: Double? { GlucometerEntry.mmol(from: text, unit: unit) }
+    private var changed: Bool { reading.map { abs($0 - (note.glucoseValue ?? 0)) > 0.04 } ?? false }
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Text("Glucometer reading").font(.headline)
+            if let ts = note.timestamp {
+                Text(ts, format: .dateTime.month(.abbreviated).day().hour().minute())
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                if editable {
+                    AutoFocusNumberField(text: $text).frame(width: 120, height: 50)
+                } else {
+                    Text(text).font(.system(size: 40, weight: .semibold, design: .rounded))
+                }
+                Text(unit).foregroundStyle(.secondary)
+            }
+            MiniWindowButtons(confirm: "Save", icon: "checkmark.circle.fill",
+                              isEnabled: editable && changed && !isSaving, onCancel: { dismiss() }) {
+                guard let value = reading else { return }
+                isSaving = true
+                Task {
+                    await appState.updateNote(id: note.id, body: BackendAPI.UpdateNoteBody(glucoseValue: value))
+                    isSaving = false
+                    dismiss()
+                }
+            }
+            Button("Delete reading", role: .destructive) { confirmDelete = true }
+                .font(.subheadline)
+                .deleteConfirmation("Delete this reading?", isPresented: $confirmDelete) {
+                    Task { await appState.deleteNote(id: note.id); dismiss() }
+                }
+        }
+        .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(DashboardTheme.background.ignoresSafeArea())
+        .tint(DashboardTheme.line)
+        .presentationDetents([.height(330)])
     }
 }
 

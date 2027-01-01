@@ -329,3 +329,38 @@ final class ForecastTrainingTests: XCTestCase {
         XCTAssertNil(try decode(#"{"shown":false,"score":0,"reasons":["LEARNING"]}"#).goodMeals)
     }
 }
+
+/// A saved glucometer reading is told from food, and shown in the user's unit.
+final class GlucometerNoteTests: XCTestCase {
+
+    private func note(carbs: Double = 0, insulin: Double = 0, comment: String? = "Glucometer",
+                      glucose: Double? = 3.8, meal: String = "Other") -> BackendAPI.GlucoseNote {
+        BackendAPI.GlucoseNote(
+            id: UUID().uuidString, timestamp: Date(), carbs: carbs, insulin: insulin, meal: meal,
+            comment: comment, glucoseValue: glucose, absorptionMode: nil, nutritionProfile: nil, photoUrl: nil)
+    }
+
+    func testAReadingSavedByTheSheetIsAGlucometerReading() {
+        let saved = GlucometerEntry.note(mmol: 3.8, at: Date())
+        XCTAssertEqual(saved.comment, GlucometerEntry.comment)
+        XCTAssertTrue(note().isGlucometerReading)
+    }
+
+    func testTheCommentMatchIgnoresCaseAndSpaces() {
+        XCTAssertTrue(note(comment: "  glucometer ").isGlucometerReading)
+    }
+
+    func testFoodInsulinOrNoValueIsNotAReading() {
+        XCTAssertFalse(note(carbs: 20).isGlucometerReading)
+        XCTAssertFalse(note(insulin: 2).isGlucometerReading)
+        XCTAssertFalse(note(glucose: nil).isGlucometerReading)
+        XCTAssertFalse(note(comment: "pizza").isGlucometerReading)
+        XCTAssertFalse(note(comment: nil).isGlucometerReading)
+    }
+
+    func testTheReadingIsShownInTheUsersUnit() {
+        XCTAssertEqual(GlucometerEntry.display(mmol: 3.8, unit: "mg/dL"), "68 mg/dL")
+        XCTAssertEqual(GlucometerEntry.display(mmol: 3.8, unit: "mmol/L"), "3.8 mmol/L")
+        XCTAssertEqual(GlucometerEntry.fieldText(mmol: 3.8, unit: "mg/dL"), "68")
+    }
+}
