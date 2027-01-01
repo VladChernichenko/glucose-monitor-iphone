@@ -580,6 +580,9 @@ struct DashboardView: View {
                     LongActingInsulinSheet(insulinName: note.meal, editing: note,
                                            readOnly: !NoteEditPolicy.canEdit(note, now: Date()))
                         .environmentObject(appState)
+                } else if note.isGlucometerReading {
+                    GlucometerEditSheet(note: note, unit: appState.preferredGlucoseUnit)
+                        .environmentObject(appState)
                 } else {
                     EditNoteSheet(note: note) { body in
                         await appState.updateNote(id: note.id, body: body)
@@ -1399,7 +1402,7 @@ private struct RecentNoteRow: View {
             if let photoUrl = note.photoUrl, !photoUrl.isEmpty {
                 NotePhotoThumbnail(urlString: photoUrl)
             } else {
-                Image(systemName: note.carbs > 0 ? "fork.knife" : "syringe.fill")
+                Image(systemName: note.isGlucometerReading ? "drop.fill" : note.carbs > 0 ? "fork.knife" : "syringe.fill")
                     .foregroundStyle(.secondary)
                     .frame(width: 52, height: 52)
                     .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
@@ -1430,7 +1433,7 @@ private struct RecentNoteRow: View {
                             .clipShape(Capsule())
                     }
                     if let gv = appState.glucoseMmolForNoteRowDisplay(note) {
-                        Label(String(format: "%.1f", gv), systemImage: "drop.fill")
+                        Label(GlucometerEntry.display(mmol: gv, unit: appState.preferredGlucoseUnit), systemImage: "drop.fill")
                             .font(.caption2)
                             .foregroundColor(.secondary)
                     }
