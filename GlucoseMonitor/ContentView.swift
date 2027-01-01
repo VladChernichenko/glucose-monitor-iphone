@@ -502,8 +502,11 @@ struct DashboardView: View {
                                         }
                                     }
                                 }
-                                VerificationVerdictCard()
-                                BasalSuggestionCard(model: basalModel)
+                                // Coefficient checks and basal advice are advice: not in the App Store diary.
+                                if AppFlavor.advice {
+                                    VerificationVerdictCard()
+                                    BasalSuggestionCard(model: basalModel)
+                                }
                                 if let suggestion = isfSuggestion, shouldShowIsfBanner(suggestion) {
                                     isfSuggestionBanner(suggestion)
                                 }
@@ -684,7 +687,7 @@ struct DashboardView: View {
     }
 
     private func loadIsfSuggestion() async {
-        guard appState.isAuthenticated, isLocalMorning else {
+        guard AppFlavor.advice, appState.isAuthenticated, isLocalMorning else {
             isfSuggestion = nil
             return
         }
@@ -879,7 +882,7 @@ struct DashboardView: View {
                         )
                     }
 
-                    if pre.visible {
+                    if AppFlavor.advice, pre.visible {
                         HStack(spacing: 6) {
                             Image(systemName: "timer")
                                 .font(.caption.weight(.semibold))
@@ -1295,7 +1298,7 @@ struct DashboardView: View {
                     }
                 }
                 // SickModeSection renders nothing when sick mode is off and data is from cache.
-                if appState.sickMode?.active == true || !appState.calculationsFromCache {
+                if AppFlavor.advice, appState.sickMode?.active == true || !appState.calculationsFromCache {
                     Divider()
                     SickModeSection(appState: appState)
                 }

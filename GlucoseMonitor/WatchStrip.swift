@@ -16,13 +16,13 @@ extension AppState {
     /// logged, or rising out of a low with no carbs logged). The backend already leaves the high banner and any
     /// correction off the watch strip; the dashboard hides the forecast line and numbers.
     var forecastHiddenAsUnreliable: Bool {
-        calculations?.forecastReliability?.shown == false || calculations?.forecastHorizonMinutes == 0
+        !AppFlavor.advice || calculations?.forecastReliability?.shown == false || calculations?.forecastHorizonMinutes == 0
     }
 
     /// The app doesn't know the user well enough yet to forecast them at all, not even a meal being
     /// entered (that what-if forecast carries no verdict of its own, so it goes by the live one).
     var forecastHiddenWhileLearning: Bool {
-        forecastHiddenAsUnreliable && calculations?.forecastReliability?.reasons.contains(.learning) == true
+        AppFlavor.advice && forecastHiddenAsUnreliable && calculations?.forecastReliability?.reasons.contains(.learning) == true
     }
 
     /// No forecast on the dashboard, for either reason: the chart then spans the history alone.
@@ -39,7 +39,7 @@ extension AppState {
 
     /// One line under the chart saying why the forecast is missing; nil while it shows.
     var forecastHiddenCaption: String? {
-        guard forecastHiddenAsUnreliable, !forecastHiddenForStaleData else { return nil }
+        guard AppFlavor.advice, forecastHiddenAsUnreliable, !forecastHiddenForStaleData else { return nil }
         let reasons = calculations?.forecastReliability?.reasons ?? []
         // Learning outranks the rest: no log brings the forecast back, only time does.
         if reasons.contains(.learning) {
@@ -68,7 +68,7 @@ extension AppState {
     /// phrase it. A dose or carbs suggestion is also hidden once its recheck time has passed: an old
     /// "take 1 U" must never stay on screen.
     func watchStrip(at now: Date) -> WatchStrip? {
-        guard !forecastHiddenForStaleData, !calculationsStale, !calculationsFromCache,
+        guard AppFlavor.advice, !forecastHiddenForStaleData, !calculationsStale, !calculationsFromCache,
               let fetchedAt = calculationsFetchedAt, now.timeIntervalSince(fetchedAt) <= Self.watchStripMaxAge,
               let strip = calculations?.watch, strip.isKnown else { return nil }
         if strip.suggestionExpired(at: now) { return nil }

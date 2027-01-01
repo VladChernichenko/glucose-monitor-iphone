@@ -182,7 +182,7 @@ extension LockScreenWidgetSnapshot {
         new.trendArrow = TrendArrow.arrow(trend: reading.trend, direction: reading.direction, libreEntry: reading.libre)
         new.status = GlucoseBand.status(mmol: reading.mmol)
         new.dataStale = glance.staleCause != "NONE"
-        new.twoHourPredictionMmol = glance.twoHourPredictionMmol
+        new.twoHourPredictionMmol = AppFlavor.advice ? glance.twoHourPredictionMmol : nil
         new.iobUnits = glance.iob
         new.cobGrams = glance.cob
         if let history = glance.history, history.count >= 2 {

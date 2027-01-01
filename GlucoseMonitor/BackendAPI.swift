@@ -705,6 +705,7 @@ enum BackendAPI {
         req.setValue(ClientVersion.clientPlatform, forHTTPHeaderField: "X-Client-Platform")
         req.setValue(ClientVersion.resolvedSemanticVersion(), forHTTPHeaderField: "X-Client-Version")
         req.setValue(ClientVersion.apiVersion, forHTTPHeaderField: "X-API-Version")
+        if !AppFlavor.advice { req.setValue(AppFlavor.diaryValue, forHTTPHeaderField: AppFlavor.header) }
         return req
     }
 

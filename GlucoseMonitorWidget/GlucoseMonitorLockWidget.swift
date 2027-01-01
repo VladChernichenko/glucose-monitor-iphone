@@ -56,7 +56,9 @@ struct GlucoseLockScreenWidget: Widget {
         }
         .containerBackgroundRemovable(false)
         .contentMarginsDisabled()
-        .description("Glucose, forecast, and chart. Refreshes when the app syncs in foreground or background.")
+        .description(AppFlavor.advice
+            ? "Glucose, forecast, and chart. Refreshes when the app syncs in foreground or background."
+            : "Glucose and chart. Refreshes when the app syncs in foreground or background.")
         .supportedFamilies([
             .accessoryRectangular,
             .accessoryCircular,
@@ -80,7 +82,9 @@ struct GlucoseHighContrastWidget: Widget {
             HighContrastGlucoseView(entry: entry)
         }
         .configurationDisplayName("Glucose - High Contrast")
-        .description("Big, high-contrast glucose, trend, 2h forecast, IOB and COB for the Lock Screen.")
+        .description(AppFlavor.advice
+            ? "Big, high-contrast glucose, trend, 2h forecast, IOB and COB for the Lock Screen."
+            : "Big, high-contrast glucose, trend, IOB and COB for the Lock Screen.")
         .supportedFamilies([.accessoryRectangular, .accessoryCircular, .accessoryInline])
     }
 }

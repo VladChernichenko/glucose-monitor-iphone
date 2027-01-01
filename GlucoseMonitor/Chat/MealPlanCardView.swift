@@ -131,7 +131,7 @@ struct MealPlanCardView: View {
 
     @ViewBuilder
     private func plannedSection(now: Date) -> some View {
-        let dose = MealPlanRules.advisedDose(card, now: now)
+        let dose = AppFlavor.advice ? MealPlanRules.advisedDose(card, now: now) : nil
         let expired = MealPlanRules.isExpired(card, now: now)
         analysisSection
         if let dose {
@@ -149,7 +149,7 @@ struct MealPlanCardView: View {
                 }
             }
             planForecast
-        } else if let why = MealPlanRules.noDoseExplanation(card, now: now, unit: unit) {
+        } else if AppFlavor.advice, let why = MealPlanRules.noDoseExplanation(card, now: now, unit: unit) {
             // Still learning is information; every other reason for no dose is a warning.
             notice(why, learning: !plan.stale && plan.refusalCode == "FORECAST_UNRELIABLE")
         }
@@ -166,6 +166,10 @@ struct MealPlanCardView: View {
                     actionButton("Took it", icon: "checkmark.circle.fill", style: .primary) {
                         let pause = MealPlanRules.advisedPause(card, now: now) ?? 0
                         ask("Did you take \(MealPlanRules.doseText(dose))?", confirm: "Took it") { actions.onTook(dose, pause) }
+                    }
+                } else if !AppFlavor.advice {
+                    actionButton("Log Meal", icon: "checkmark.circle.fill", style: .primary) {
+                        ask("Log this meal as eaten now?", confirm: "Log meal") { actions.onEat(nil, nil) }
                     }
                 } else {
                     actionButton("Log Dose", icon: "plus.circle.fill", style: .primary) { hideKeyboard(); doseText = ""; showDoseEntry = true }
@@ -258,7 +262,7 @@ struct MealPlanCardView: View {
     /// "Change" prefills the suggestion, "Log a dose…" starts empty. The backend records it as
     /// user-entered (doseSource) next to the advised dose.
     private var doseSheet: some View {
-        let advised = MealPlanRules.advisedDose(card, now: Date())
+        let advised = AppFlavor.advice ? MealPlanRules.advisedDose(card, now: Date()) : nil
         // With a suggested dose, the edited dose keeps the plan's pause; without one it is logging only.
         let pause = (advised ?? 0) > 0 ? (MealPlanRules.advisedPause(card, now: Date()) ?? 0) : 0
         // With a suggested dose there is a forecast to show under the field, so the window is taller.
@@ -311,7 +315,7 @@ struct MealPlanCardView: View {
 
     /// The typed dose when it differs from the suggested one on a card that shows a forecast.
     private var previewUnits: Double? {
-        guard showDoseEntry, card.payload.phase != .took, let units = enteredDose,
+        guard AppFlavor.advice, showDoseEntry, card.payload.phase != .took, let units = enteredDose,
               let advised = MealPlanRules.advisedDose(card, now: Date()), abs(units - advised) > 0.001 else { return nil }
         return units
     }

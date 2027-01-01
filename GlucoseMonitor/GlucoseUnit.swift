@@ -33,6 +33,20 @@ enum GlucoseUnit {
     }
 }
 
+/// Which build this is. The App Store build (`APPSTORE`, see `Config/AppStore.xcconfig`) is a diabetes
+/// diary: no forecast, dose advice or coefficient fitting anywhere. IOB and COB are shown. Lives in this file
+/// because every target (app, widgets, watch, complication) already compiles it.
+enum AppFlavor {
+#if APPSTORE
+    static let advice = false
+#else
+    static let advice = true
+#endif
+    /// Tells the backend which build is asking, so its chat keeps to the diary too.
+    static let header = "X-App-Flavor"
+    static let diaryValue = "appstore"
+}
+
 /// The one set of glucose bands for the phone badge, the watch, the widgets and the Live Activity,
 /// in mmol/L (the international consensus ranges: <3.0 level 2 low, <3.9 low, 3.9-10.0 in range,
 /// >10.0 high, >13.9 level 2 high).
