@@ -387,13 +387,17 @@ extension BackendAPI {
         let eventProposal: EventProposalPayload?
         /// The same `payload` read as a removal proposal, for intent `removal_proposal` rows.
         let noteRemoval: NoteRemovalPayload?
+        /// The same `payload` read as a sick mode proposal, for intent `sick_mode_proposal` rows.
+        let sickModeProposal: SickModeProposalPayload?
 
         init(id: String, createdAt: Date, role: String, text: String?, intent: String?,
              hasPhoto: Bool, noteIds: [String], payload: ChatMessagePayload?, mealPlan: MealPlanPayload? = nil,
-             eventProposal: EventProposalPayload? = nil, noteRemoval: NoteRemovalPayload? = nil) {
+             eventProposal: EventProposalPayload? = nil, noteRemoval: NoteRemovalPayload? = nil,
+             sickModeProposal: SickModeProposalPayload? = nil) {
             self.id = id; self.createdAt = createdAt; self.role = role; self.text = text
             self.intent = intent; self.hasPhoto = hasPhoto; self.noteIds = noteIds; self.payload = payload
             self.mealPlan = mealPlan; self.eventProposal = eventProposal; self.noteRemoval = noteRemoval
+            self.sickModeProposal = sickModeProposal
         }
 
         private enum CodingKeys: String, CodingKey {
@@ -415,6 +419,38 @@ extension BackendAPI {
                 ? (try? c.decodeIfPresent(EventProposalPayload.self, forKey: .payload)) ?? nil : nil
             noteRemoval = intent == "removal_proposal"
                 ? (try? c.decodeIfPresent(NoteRemovalPayload.self, forKey: .payload)) ?? nil : nil
+            sickModeProposal = intent == "sick_mode_proposal"
+                ? (try? c.decodeIfPresent(SickModeProposalPayload.self, forKey: .payload)) ?? nil : nil
+        }
+    }
+
+    /// `payload` of a `sick_mode_proposal` row: what the chat's sick mode card proposed. The backend stores
+    /// neither the status it was proposed against nor whether the card was acted on. A severity that is
+    /// unknown or not selectable fails the decode, so the row stays plain text.
+    struct SickModeProposalPayload: Decodable, Equatable {
+        /// "START" or "END".
+        let action: String
+        let severity: SickSeverity?
+
+        private enum CodingKeys: String, CodingKey { case action, severity }
+
+        init(action: String, severity: SickSeverity?) {
+            self.action = action
+            self.severity = severity
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            action = try c.decode(String.self, forKey: .action)
+            if let raw = try c.decodeIfPresent(String.self, forKey: .severity) {
+                guard let level = SickSeverity(rawValue: raw), level.selectable else {
+                    throw DecodingError.dataCorruptedError(forKey: .severity, in: c,
+                                                           debugDescription: "Unknown severity: \(raw)")
+                }
+                severity = level
+            } else {
+                severity = nil
+            }
         }
     }
 

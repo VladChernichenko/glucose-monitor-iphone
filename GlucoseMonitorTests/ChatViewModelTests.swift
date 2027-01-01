@@ -149,6 +149,89 @@ final class ChatViewModelTests: XCTestCase {
         XCTAssertEqual(sickCard(vm)?.state, .done("done"))
     }
 
+    // MARK: - Sick mode card from history
+
+    private func sickHistoryRows(action: String = "START", severity: String? = "MODERATE") throws -> [BackendAPI.ChatMessageDTO] {
+        let sev = severity.map { #","severity":"\#($0)""# } ?? ""
+        let json = #"""
+        [{"id":"6f1c2a52-0d1e-4c53-9a53-3b1f0a9d7e11","createdAt":"2026-10-30T10:00:00Z","role":"ASSISTANT",
+          "text":"Sorry you are unwell. Turn on sick mode? Tap the card.","intent":"sick_mode_proposal",
+          "hasPhoto":false,"noteIds":[],
+          "payload":{"userMessageId":"u1","language":"en","action":"\#(action)"\#(sev)}}]
+        """#
+        return try GlucoseMonitorAPI.jsonDecoder().decode([BackendAPI.ChatMessageDTO].self, from: Data(json.utf8))
+    }
+
+    func testSickModeProposalRowDecodesItsPayload() throws {
+        let rows = try sickHistoryRows()
+        XCTAssertEqual(rows.first?.sickModeProposal,
+                       BackendAPI.SickModeProposalPayload(action: "START", severity: .moderate))
+        XCTAssertNil(try sickHistoryRows(severity: "VERY_SICK").first?.sickModeProposal)
+        XCTAssertEqual(try sickHistoryRows(action: "END", severity: nil).first?.sickModeProposal,
+                       BackendAPI.SickModeProposalPayload(action: "END", severity: nil))
+    }
+
+    func testSickModeProposalRowBecomesARestoredCard() throws {
+        let items = ChatViewModel.items(fromNewestFirst: try sickHistoryRows())
+        guard case .sickMode(let card) = items.first?.kind else { return XCTFail("not a sick mode card") }
+        XCTAssertEqual(items.count, 1)
+        XCTAssertEqual(items.first?.id, "6f1c2a52-0d1e-4c53-9a53-3b1f0a9d7e11")
+        XCTAssertEqual(card.messageId, "6f1c2a52-0d1e-4c53-9a53-3b1f0a9d7e11")
+        XCTAssertEqual(card.action, .start)
+        XCTAssertEqual(card.severity, .moderate)
+        XCTAssertTrue(card.isRestored)
+        XCTAssertTrue(card.awaitingStatus)
+    }
+
+    func testSickModeProposalRowWithAnUnknownSeverityOrActionStaysText() throws {
+        for rows in [try sickHistoryRows(severity: "VERY_SICK"), try sickHistoryRows(action: "PAUSE")] {
+            guard case .assistant(let text) = ChatViewModel.items(fromNewestFirst: rows).first?.kind else {
+                return XCTFail("expected plain text")
+            }
+            XCTAssertEqual(text, "Sorry you are unwell. Turn on sick mode? Tap the card.")
+        }
+    }
+
+    func testRestoredStartCardOffersNothingWhileSickModeIsAlreadyOn() async throws {
+        let fake = FakeAssistantService()
+        fake.pages = [try sickHistoryRows()]
+        let vm = makeVM(fake)
+        vm.syncSickMode(SickModeStatus(active: true, severity: .moderate))
+        await vm.loadInitial()
+        XCTAssertEqual(sickCard(vm)?.alreadyOn, true)
+        XCTAssertFalse(sickCard(vm)?.awaitingStatus ?? true)
+    }
+
+    func testRestoredCardWaitsForTheLiveStatusThenFollowsIt() async throws {
+        let fake = FakeAssistantService()
+        fake.pages = [try sickHistoryRows(action: "END", severity: nil)]
+        let vm = makeVM(fake)
+        await vm.loadInitial()
+        let id = "6f1c2a52-0d1e-4c53-9a53-3b1f0a9d7e11"
+        var ran = false
+        await vm.runSickCommand(messageId: id) { ran = true; return "ended" }
+        XCTAssertFalse(ran, "status unknown: the restored card must not act")
+
+        vm.syncSickMode(SickModeStatus(active: false))
+        XCTAssertEqual(sickCard(vm)?.alreadyOff, true)
+
+        vm.syncSickMode(SickModeStatus(active: true, severity: .mild))
+        XCTAssertEqual(sickCard(vm)?.alreadyOff, false)
+        await vm.runSickCommand(messageId: id) { ran = true; return SickModeChatCard.doneEndedText }
+        XCTAssertTrue(ran)
+        XCTAssertEqual(sickCard(vm)?.state, .done(SickModeChatCard.doneEndedText))
+
+        // A done card keeps its text whatever the status does next.
+        vm.syncSickMode(SickModeStatus(active: true, severity: .mild))
+        XCTAssertEqual(sickCard(vm)?.state, .done(SickModeChatCard.doneEndedText))
+    }
+
+    func testStreamedSickCardIgnoresTheLiveStatus() async {
+        let vm = await makeSickVM()
+        vm.syncSickMode(SickModeStatus(active: true, severity: .severe))
+        XCTAssertEqual(sickCard(vm)?.current, SickModeStatus(active: false))
+    }
+
     // MARK: - Hit rate
 
     func testHitRateHiddenWhenNoChecks() async {
