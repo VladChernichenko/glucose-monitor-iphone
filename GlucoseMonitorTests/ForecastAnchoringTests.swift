@@ -241,6 +241,8 @@ final class GlucometerEntryTests: XCTestCase {
         XCTAssertEqual(GlucometerEntry.mmol(from: "5,6", unit: "mmol/L"), 5.6)
         XCTAssertEqual(GlucometerEntry.mmol(from: " 7.25 ", unit: "mmol/L"), 7.3)
         XCTAssertEqual(GlucometerEntry.mmol(from: "101", unit: "mg/dL"), 5.6)
+        XCTAssertEqual(GlucometerEntry.mmol(from: "120", unit: "mg/dL"), 6.7)
+        XCTAssertEqual(GlucometerEntry.mmol(from: "120", unit: "mg/dl"), 6.7, "unit spelling must not matter")
     }
 
     func testImpossibleReadingsAreRefused() {

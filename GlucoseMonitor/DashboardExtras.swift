@@ -809,7 +809,7 @@ enum GlucometerEntry {
     static func mmol(from text: String, unit: String) -> Double? {
         let cleaned = text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
         guard let typed = Double(cleaned) else { return nil }
-        let value = unit == "mg/dL" ? GlucoseUnit.mgdlToMmol(typed) : typed
+        let value = GlucoseUnit.toMmol(typed, unit: unit)
         let rounded = (value * 10).rounded() / 10
         return (1...25).contains(rounded) ? rounded : nil
     }
@@ -827,7 +827,9 @@ struct GlucometerSheet: View {
     @State private var text = ""
     @State private var isSaving = false
 
-    private var unit: String { GlucoseMonitorAPI.sharedDefaults().string(forKey: "glucoseUnit") ?? "mmol/L" }
+    /// The unit chosen in Settings. This read a "glucoseUnit" key that nothing writes, so mg/dL
+    /// users were shown mmol/L and a typed 120 was refused as out of range.
+    private var unit: String { appState.preferredGlucoseUnit }
     private var reading: Double? { GlucometerEntry.mmol(from: text, unit: unit) }
 
     var body: some View {
