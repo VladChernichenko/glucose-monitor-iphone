@@ -50,6 +50,7 @@ struct ChatOverlayView: View {
             }
             model.onSnoozePrompt = { [weak appState] in appState?.snoozeGlycemicPrompt() }
             syncPrompt()
+            model.syncSickMode(appState.sickMode)
             await model.loadInitial()
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
@@ -65,6 +66,7 @@ struct ChatOverlayView: View {
         }
         .onChange(of: appState.siteStepDoneTick) { _ in model.revealFollowUps() }
         .onChange(of: appState.visibleGlycemicPrompt) { _ in syncPrompt() }
+        .onChange(of: appState.sickMode) { status in model.syncSickMode(status) }
         .onChange(of: appState.notes.map(\.id)) { _ in Task { await model.refreshLoggedUndoState() } }
         .onChange(of: appState.preferredGlucoseUnit) { _ in syncPrompt() }
         .fullScreenCover(isPresented: $showFoodCamera) {

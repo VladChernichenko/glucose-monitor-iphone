@@ -49,6 +49,8 @@ final class ChatViewModel: ObservableObject {
     private let timeZone: TimeZone
     /// Ids of items shown from the on-device cache until the server's page replaces them.
     private var cachedItemIds: Set<String> = []
+    /// The live sick mode status (the dashboard's); sick mode cards rebuilt from history are judged against it.
+    private var sickStatus: SickModeStatus?
 
     init(service: AssistantChatService = BackendAssistantService(), pageSize: Int = 30,
          now: @escaping () -> Date = Date.init, timeZone: TimeZone = .current) {
@@ -181,7 +183,7 @@ final class ChatViewModel: ObservableObject {
     func loadInitial() async {
         async let hitRateLoaded: Void = loadHitRate()
         if !historyLoaded, cachedItemIds.isEmpty, let cached = service.cachedHistory(), !cached.isEmpty {
-            let shown = Self.items(fromNewestFirst: cached).filter { item in !items.contains { $0.id == item.id } }
+            let shown = mapHistory(cached).filter { item in !items.contains { $0.id == item.id } }
             cachedItemIds = Set(shown.map(\.id))
             items = shown + items
         }
@@ -192,7 +194,7 @@ final class ChatViewModel: ObservableObject {
                 appendNoteCaptions(mapped)
                 dropDeletedPhotos(mapped)
             } else {
-                let fresh = Self.items(fromNewestFirst: page)
+                let fresh = mapHistory(page)
                 let freshIds = Set(fresh.map(\.id))
                 // Keep only what this session added (a message sent while loading), not the cached copy. A
                 // local bubble older than the newest server row is already in the page under its server id.
@@ -226,7 +228,7 @@ final class ChatViewModel: ObservableObject {
         do {
             let page = try await service.fetchHistory(before: oldest.createdAt, limit: pageSize)
             let known = Set(items.map(\.id))
-            let older = Self.items(fromNewestFirst: page).filter { !known.contains($0.id) }
+            let older = mapHistory(page).filter { !known.contains($0.id) }
             hasMoreHistory = page.count >= pageSize
             guard !older.isEmpty else { return }
             scrollAnchorId = oldest.id
@@ -256,6 +258,12 @@ final class ChatViewModel: ObservableObject {
                 let card = NoteRemovalCard(messageId: row.id, payload: payload)
                 return [ChatItem(id: row.id, createdAt: row.createdAt, kind: .noteRemoval(card))]
             }
+            if row.role != "USER", let payload = row.sickModeProposal,
+               let card = SickModeChatCard(messageId: row.id, action: payload.action, severity: payload.severity,
+                                           current: nil, isRestored: true) {
+                // The same card the stream's `sickMode` event shows; it takes the reply text's place there too.
+                return [ChatItem(id: row.id, createdAt: row.createdAt, kind: .sickMode(card))]
+            }
             if let payload = row.mealPlan, let card = MealPlanCard(messageId: row.id, payload: payload) {
                 // The card says it all, so the reply text that came with the plan is not shown.
                 return [ChatItem(id: row.id, createdAt: row.createdAt, kind: .mealPlan(card))]
@@ -269,6 +277,11 @@ final class ChatViewModel: ObservableObject {
             }
             return out
         }
+    }
+
+    /// A history page as items, with restored sick mode cards judged against the live status.
+    private func mapHistory(_ rows: [BackendAPI.ChatMessageDTO]) -> [ChatItem] {
+        withLiveSickStatus(Self.items(fromNewestFirst: rows))
     }
 
     private static func item(from row: BackendAPI.ChatMessageDTO, undoneUserIds: Set<String>) -> ChatItem {
@@ -557,7 +570,8 @@ final class ChatViewModel: ObservableObject {
     /// Runs a card's command. `command` returns the done text on success and nil on failure; on failure the
     /// card keeps its previous state (the app already reports the error).
     func runSickCommand(messageId: String, _ command: () async -> String?) async {
-        guard !busySickIds.contains(messageId), sickCard(messageId)?.state == .open else { return }
+        guard !busySickIds.contains(messageId), let shown = sickCard(messageId), shown.state == .open,
+              !shown.awaitingStatus else { return }
         busySickIds.insert(messageId)
         defer { busySickIds.remove(messageId) }
         guard let doneText = await command(), let i = index(of: messageId),
@@ -569,6 +583,26 @@ final class ChatViewModel: ObservableObject {
     private func sickCard(_ messageId: String) -> SickModeChatCard? {
         guard let i = index(of: messageId), case .sickMode(let card) = items[i].kind else { return nil }
         return card
+    }
+
+    /// The dashboard's sick mode status, now and whenever it changes. The backend does not record whether a
+    /// card was acted on, so an open card rebuilt from history shows what the live status says: a START card
+    /// while sick mode is on, or an END card while it is off, offers nothing. Until the status is known its
+    /// buttons stay disabled. Streamed cards keep the status they were proposed with.
+    func syncSickMode(_ status: SickModeStatus?) {
+        sickStatus = status
+        let updated = withLiveSickStatus(items)
+        if updated != items { items = updated }
+    }
+
+    private func withLiveSickStatus(_ list: [ChatItem]) -> [ChatItem] {
+        list.map { item -> ChatItem in
+            guard case .sickMode(var card) = item.kind, card.isRestored, card.state == .open else { return item }
+            card.current = sickStatus
+            var out = item
+            out.kind = .sickMode(card)
+            return out
+        }
     }
 
     // MARK: Event proposals

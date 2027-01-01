@@ -9,18 +9,29 @@ struct SickModeChatCard: Equatable {
     let action: Action
     /// The level the user stated; preselected on a START card.
     let severity: SickSeverity?
-    let current: SickModeStatus?
+    /// A streamed card: the status when it was proposed. A restored card: the live status (nil until known).
+    var current: SickModeStatus?
+    /// Rebuilt from a history row. The backend keeps no record of whether the card was acted on, so it is
+    /// judged against the live status (see `ChatViewModel.syncSickMode`) instead of the one it was proposed with.
+    let isRestored: Bool
     var state: State = .open
 
     init?(messageId: UUID, action: String, severity: SickSeverity?, current: SickModeStatus?) {
+        self.init(messageId: messageId.uuidString.lowercased(), action: action, severity: severity,
+                  current: current)
+    }
+
+    init?(messageId: String, action: String, severity: SickSeverity?, current: SickModeStatus?,
+          isRestored: Bool = false) {
         switch action {
         case "START": self.action = .start
         case "END": self.action = .end
         default: return nil
         }
-        self.messageId = messageId.uuidString.lowercased()
+        self.messageId = messageId
         self.severity = severity
         self.current = current
+        self.isRestored = isRestored
     }
 
     static func doneOnText(_ severity: SickSeverity) -> String { "Sick mode is on · \(SickModeText.name(severity))" }
@@ -31,6 +42,9 @@ struct SickModeChatCard: Equatable {
     var alreadyOn: Bool { current?.active == true }
     /// An END card with sick mode known to be off.
     var alreadyOff: Bool { current.map { !$0.active } ?? false }
+    /// A restored card whose live status is not known yet: its buttons stay disabled, because it may
+    /// already have been acted on.
+    var awaitingStatus: Bool { isRestored && current == nil && state == .open }
 
     var previewText: String {
         if case .done(let text) = state { return text }
@@ -71,6 +85,9 @@ struct SickModeChatCardView: View {
         }
     }
 
+    /// Busy, or a restored card that cannot tell yet whether it was already acted on.
+    private var locked: Bool { actions.isBusy || card.awaitingStatus }
+
     @ViewBuilder private var content: some View {
         if case .done(let text) = card.state {
             Text(text).font(.subheadline)
@@ -88,7 +105,7 @@ struct SickModeChatCardView: View {
                 Text("End sick mode?").font(.subheadline)
                 Button("End sick mode", role: .destructive, action: actions.onEnd)
                     .buttonStyle(.cardOutline)
-                    .disabled(actions.isBusy)
+                    .disabled(locked)
             }
         }
     }
@@ -109,7 +126,7 @@ struct SickModeChatCardView: View {
                 }
             }
             .buttonStyle(.plain)
-            .disabled(actions.isBusy)
+            .disabled(locked)
         }
         Text("Since when?").font(.subheadline)
         Picker("Since when?", selection: $since) {
@@ -118,11 +135,11 @@ struct SickModeChatCardView: View {
             }
         }
         .pickerStyle(.segmented)
-        .disabled(actions.isBusy)
+        .disabled(locked)
         Button("Turn on") {
             if let severity { actions.onTurnOn(severity, since) }
         }
         .buttonStyle(.cardPrimary)
-        .disabled(severity == nil || actions.isBusy)
+        .disabled(severity == nil || locked)
     }
 }
