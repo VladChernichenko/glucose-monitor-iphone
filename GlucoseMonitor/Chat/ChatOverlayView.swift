@@ -72,9 +72,13 @@ struct ChatOverlayView: View {
                     Task { await model.send(text: text, photo: nil) }
                 }
             case .photo(let image):
-                // Attached, not sent: words or a side view can still be added before Send.
-                photo = image
-                secondPhoto = nil
+                // Sent right away, like text. Busy with an earlier message: attach it instead.
+                if model.isSending {
+                    photo = image
+                    secondPhoto = nil
+                } else {
+                    Task { await model.send(text: "", photo: image) }
+                }
             }
         }
         .sheet(isPresented: $showTwin) {
@@ -412,7 +416,7 @@ struct ChatComposeRequest: Equatable {
     enum Kind {
         /// Typed text, sent as a chat message.
         case send(String)
-        /// A photo, attached to the chat's field.
+        /// A photo, sent as a chat message on its own.
         case photo(UIImage)
     }
     let kind: Kind
