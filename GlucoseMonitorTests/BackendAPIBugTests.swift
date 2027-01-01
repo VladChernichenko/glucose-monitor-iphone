@@ -373,4 +373,58 @@ final class AssistantPhotoSizeTests: XCTestCase {
         XCTAssertEqual(sent.width, 1536)
         XCTAssertEqual(sent.height, 2048)
     }
+
+    // MARK: - Error bodies: users see the server's reason, never raw JSON or HTML
+
+    func testErrorMessageReadsTheBackendJSONMessage() {
+        let body = #"{"status":400,"error":"Bad Request","message":"Sick mode is already on","path":"/api/sick-mode/start","timestamp":"2027-01-01T10:00:00"}"#
+        XCTAssertEqual(GlucoseMonitorAPI.errorMessage(fromBody: body), "Sick mode is already on")
+    }
+
+    func testErrorMessageFromJSONWithoutAMessageIsNil() {
+        XCTAssertNil(GlucoseMonitorAPI.errorMessage(fromBody: #"{"status":500,"error":"Internal Server Error","message":""}"#))
+        XCTAssertNil(GlucoseMonitorAPI.errorMessage(fromBody: #"{"status":500,"error":"Internal Server Error"}"#))
+        XCTAssertNil(GlucoseMonitorAPI.errorMessage(fromBody: #"{"message":42}"#))
+        XCTAssertNil(GlucoseMonitorAPI.errorMessage(fromBody: #"["a","b"]"#))
+        XCTAssertNil(GlucoseMonitorAPI.errorMessage(fromBody: #"{"message":"unterminated"#))
+    }
+
+    func testErrorMessageKeepsShortPlainText() {
+        XCTAssertEqual(GlucoseMonitorAPI.errorMessage(fromBody: "  Libre credentials are not set\n"),
+                       "Libre credentials are not set")
+        XCTAssertNil(GlucoseMonitorAPI.errorMessage(fromBody: String(repeating: "x", count: 201)))
+    }
+
+    func testErrorMessageFromEmptyOrHTMLIsNil() {
+        XCTAssertNil(GlucoseMonitorAPI.errorMessage(fromBody: nil))
+        XCTAssertNil(GlucoseMonitorAPI.errorMessage(fromBody: ""))
+        XCTAssertNil(GlucoseMonitorAPI.errorMessage(fromBody: " \n "))
+        XCTAssertNil(GlucoseMonitorAPI.errorMessage(fromBody: "<html><body><h1>502 Bad Gateway</h1></body></html>"))
+        XCTAssertNil(GlucoseMonitorAPI.errorMessage(fromBody: "<!DOCTYPE html><html></html>"))
+    }
+
+    func testHTTPErrorDescriptionShowsTheMessageNotTheBody() {
+        let json = GlucoseMonitorAPI.APIError.httpStatus(400, #"{"status":400,"error":"Bad Request","message":"Invalid insulin code"}"#)
+        XCTAssertEqual(json.errorDescription, "Server error (400): Invalid insulin code")
+        XCTAssertEqual(GlucoseMonitorAPI.APIError.httpStatus(400, "Invalid insulin code").errorDescription,
+                       "Server error (400): Invalid insulin code")
+        XCTAssertEqual(GlucoseMonitorAPI.APIError.httpStatus(502, "<html>Bad Gateway</html>").errorDescription,
+                       "Server error (502).")
+        XCTAssertEqual(GlucoseMonitorAPI.APIError.httpStatus(500, nil).errorDescription, "Server error (500).")
+    }
+
+    func testMealPlanServerMessageUsesTheSharedHelper() {
+        XCTAssertEqual(MealPlanRules.serverMessage(#"{"message":"Dose above your max bolus"}"#), "Dose above your max bolus")
+        XCTAssertNil(MealPlanRules.serverMessage("<html></html>"))
+    }
+
+    func testSickCommandErrorShowsTheServerReason() {
+        let rejected = GlucoseMonitorAPI.APIError.httpStatus(400, #"{"status":400,"error":"Bad Request","message":"Sick mode is not active"}"#)
+        XCTAssertEqual(AppState.sickCommandErrorText(rejected), "Couldn't update sick mode: Sick mode is not active")
+        XCTAssertEqual(AppState.sickCommandErrorText(GlucoseMonitorAPI.APIError.httpStatus(400, "Sick mode is not active")),
+                       "Couldn't update sick mode: Sick mode is not active")
+        XCTAssertEqual(AppState.sickCommandErrorText(GlucoseMonitorAPI.APIError.httpStatus(502, "<html></html>")),
+                       "Couldn't update sick mode. Try again.")
+        XCTAssertEqual(AppState.sickCommandErrorText(URLError(.timedOut)), "Couldn't update sick mode. Try again.")
+    }
 }
