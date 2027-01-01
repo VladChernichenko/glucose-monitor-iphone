@@ -38,6 +38,19 @@
 - **HNSW**: Enabled
 - **Neural**: Enabled
 
+## Stack & Layer Boundaries
+
+- Spring Boot: Controller → Service → Repository
+- React: UI → hooks → API client
+- iOS/watchOS: SwiftUI Views → ViewModels → Services/WatchConnectivity
+
+Each layer calls only the layer directly below it. Calls never go upward and never skip a layer.
+
+In this repo (iOS and watchOS):
+- SwiftUI Views show state and pass user actions to a ViewModel. They never call networking, storage or WatchConnectivity directly.
+- ViewModels hold screen state and call Services. They never reference Views.
+- Services (networking, storage, WatchConnectivity) never reference ViewModels or Views.
+
 ## Build & Test
 
 ```bash
