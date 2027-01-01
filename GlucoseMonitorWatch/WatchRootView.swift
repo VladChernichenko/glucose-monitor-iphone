@@ -8,8 +8,25 @@ struct WatchRootView: View {
     @State private var stored = GlanceStore.load()
     @State private var loading = false
     @State private var offline = false
+    /// 0 = connection screen (swipe right to reach it), 1 = the glance.
+    @State private var page = 1
 
     var body: some View {
+        TabView(selection: $page) {
+            StatusView(signedIn: session.isSignedIn, lastFetch: stored?.fetchedAt,
+                       refreshing: loading, onRefresh: { await refresh() })
+                .tag(0)
+            mainContent.tag(1)
+        }
+        .tabViewStyle(.page(indexDisplayMode: .automatic))
+        .task(id: session.generation) { await refresh() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await refresh() } }
+        }
+        .onAppear { session.requestSessionIfNeeded() }
+    }
+
+    private var mainContent: some View {
         Group {
             if !session.isSignedIn {
                 ConnectView { session.requestSessionIfNeeded() }
@@ -36,11 +53,6 @@ struct WatchRootView: View {
                 }
             }
         }
-        .task(id: session.generation) { await refresh() }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await refresh() } }
-        }
-        .onAppear { session.requestSessionIfNeeded() }
     }
 
     private var displayUnit: String {
@@ -55,6 +67,128 @@ struct WatchRootView: View {
         defer { loading = false }
         offline = !(await GlanceRefresher.refresh())
         stored = GlanceStore.load()
+    }
+}
+
+// MARK: - Connection
+
+/// The screen left of the glance: which server the watch talks to, whether it answers, and a Refresh button.
+private struct StatusView: View {
+    let signedIn: Bool
+    let lastFetch: Date?
+    let refreshing: Bool
+    let onRefresh: () async -> Void
+
+    @State private var result: ServerCheck.Result?
+    @State private var checking = false
+
+    private var host: String {
+        URL(string: GlucoseMonitorAPI.effectiveBackendBaseURL())?.host ?? GlucoseMonitorAPI.effectiveBackendBaseURL()
+    }
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Text(host)
+                .font(.system(size: 11, design: .rounded))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+            row("Server", value: serverText, color: serverColor)
+            row("Session", value: signedIn ? "Signed in" : "Not connected", color: signedIn ? .green : .orange)
+            if let lastFetch {
+                HStack(spacing: 0) {
+                    Text("Updated ").foregroundStyle(.secondary)
+                    Text(lastFetch, style: .relative).foregroundStyle(.white)
+                    Text(" ago").foregroundStyle(.secondary)
+                }
+                .font(.system(size: 11, design: .rounded))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            }
+            Button {
+                Task { await run() }
+            } label: {
+                Label("Refresh", systemImage: "arrow.clockwise")
+            }
+            .disabled(checking || refreshing)
+        }
+        .padding(.horizontal, 8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(red: 0.098, green: 0.129, blue: 0.188).ignoresSafeArea())
+        .task { await check() }
+    }
+
+    private func row(_ title: String, value: String, color: Color) -> some View {
+        HStack {
+            Text(title).foregroundStyle(.secondary)
+            Spacer(minLength: 4)
+            Text(value).foregroundStyle(color).bold()
+        }
+        .font(.system(size: 12, design: .rounded))
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
+    }
+
+    private var serverText: String {
+        if checking { return "Checking…" }
+        switch result {
+        case nil: return "-"
+        case .reachable(let ms): return "OK \(ms) ms"
+        case .unreachable(let reason): return reason
+        }
+    }
+
+    private var serverColor: Color {
+        if checking { return .secondary }
+        switch result {
+        case nil: return .secondary
+        case .reachable: return .green
+        case .unreachable: return .red
+        }
+    }
+
+    private func check() async {
+        checking = true
+        result = await ServerCheck.run()
+        checking = false
+    }
+
+    private func run() async {
+        await check()
+        await onRefresh()
+    }
+}
+
+/// Asks the server's public health endpoint; any HTTP answer means the address is reachable.
+enum ServerCheck {
+    enum Result: Equatable {
+        case reachable(ms: Int)
+        case unreachable(String)
+    }
+
+    static func run() async -> Result {
+        guard let url = URL(string: GlucoseMonitorAPI.effectiveBackendBaseURL() + "/actuator/health") else {
+            return .unreachable("Bad address")
+        }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 8
+        let start = Date()
+        do {
+            let (_, resp) = try await URLSession.shared.data(for: req)
+            guard let http = resp as? HTTPURLResponse else { return .unreachable("No answer") }
+            let ms = Int(Date().timeIntervalSince(start) * 1000)
+            // Cloudflare answers 530/1033 when the tunnel behind the address is down.
+            return http.statusCode >= 500 ? .unreachable("HTTP \(http.statusCode)") : .reachable(ms: ms)
+        } catch let error as URLError {
+            switch error.code {
+            case .timedOut: return .unreachable("Timed out")
+            case .notConnectedToInternet: return .unreachable("No internet")
+            case .cannotFindHost, .dnsLookupFailed: return .unreachable("Host not found")
+            default: return .unreachable("Can't connect")
+            }
+        } catch {
+            return .unreachable("Can't connect")
+        }
     }
 }
 
