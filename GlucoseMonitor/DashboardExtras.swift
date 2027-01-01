@@ -326,6 +326,18 @@ enum PreBolusTimer {
         return (true, String(format: "%d:%02d", minutes, seconds))
     }
 
+    /// Whether the dashboard still runs its timer for this very pre-bolus: it is the latest one, no meal
+    /// followed it and under 2 h have passed. A closed pre-bolus shows no timer anywhere.
+    static func isRunning(_ note: BackendAPI.GlucoseNote, in notes: [BackendAPI.GlucoseNote], now: Date) -> Bool {
+        guard let at = note.timestamp else { return false }
+        let newerPreBolus = notes.contains {
+            guard let t = $0.timestamp, t > at, $0.insulin > 0 else { return false }
+            let m = $0.meal.lowercased()
+            return m == "pre-bolus" || m == "prebolus"
+        }
+        return !newerPreBolus && state(notes: notes, now: now).visible
+    }
+
     /// Remaining pre-bolus wait as "mm:ss" (the chat plan card's countdown); nil once `until` is reached.
     static func countdownLabel(until: Date, now: Date) -> String? {
         let remaining = Int(until.timeIntervalSince(now).rounded(.up))
@@ -357,6 +369,24 @@ struct GlucoseHistoryChart: View {
     /// mmol/L band matching common target range (shown like Libre-style charts).
     private static let targetLowMmol: Double = 4
     private static let targetHighMmol: Double = 10
+
+    /// 0...1: how much of the chart is drawn, left to right. A backfill (many points arriving at once) or the
+    /// first load draws the line in instead of letting it jump.
+    @State private var revealed: CGFloat = 1
+    @State private var seenCount = 0
+
+    /// Changes whenever a point is added or the newest one moves; drives the smooth glide of the line.
+    private var dataKey: Int {
+        history.count &* 1_000_003 &+ Int(history.last?.time.timeIntervalSince1970 ?? 0)
+    }
+
+    private func historyChanged(to count: Int) {
+        let added = count - seenCount
+        seenCount = count
+        guard added > 3 else { return }
+        revealed = 0.02
+        withAnimation(.easeOut(duration: 1.1)) { revealed = 1 }
+    }
 
     private var filteredHistory: [GlucoseChartPoint] {
         guard let lookback = window.historyLookback else { return history }
@@ -461,6 +491,14 @@ struct GlucoseHistoryChart: View {
                     .modifier(GlycemicEventPillsOverlay(events: eventsOnChart, domain: xDomain,
                                                         onSelect: { onSelectEvent?($0) }))
                 }
+                .animation(.smooth(duration: 0.7), value: dataKey)
+                .mask(alignment: .leading) {
+                    GeometryReader { geo in
+                        Rectangle().frame(width: geo.size.width * revealed)
+                    }
+                }
+                .onAppear { seenCount = history.count }
+                .onChange(of: history.count) { historyChanged(to: $0) }
                 .frame(height: 220)
             }
         }
@@ -771,7 +809,7 @@ enum GlucometerEntry {
     static func mmol(from text: String, unit: String) -> Double? {
         let cleaned = text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
         guard let typed = Double(cleaned) else { return nil }
-        let value = unit == "mg/dL" ? GlucoseUnit.mgdlToMmol(typed) : typed
+        let value = GlucoseUnit.toMmol(typed, unit: unit)
         let rounded = (value * 10).rounded() / 10
         return (1...25).contains(rounded) ? rounded : nil
     }
@@ -788,9 +826,10 @@ struct GlucometerSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
     @State private var isSaving = false
-    @State private var failed = false
 
-    private var unit: String { GlucoseMonitorAPI.sharedDefaults().string(forKey: "glucoseUnit") ?? "mmol/L" }
+    /// The unit chosen in Settings. This read a "glucoseUnit" key that nothing writes, so mg/dL
+    /// users were shown mmol/L and a typed 120 was refused as out of range.
+    private var unit: String { appState.preferredGlucoseUnit }
     private var reading: Double? { GlucometerEntry.mmol(from: text, unit: unit) }
 
     var body: some View {
@@ -801,9 +840,6 @@ struct GlucometerSheet: View {
                     .frame(width: 120, height: 50)
                 Text(unit).foregroundStyle(.secondary)
             }
-            if failed {
-                Text("Could not save. Try again.").font(.footnote).foregroundStyle(.red)
-            }
             MiniWindowButtons(confirm: "Save", icon: "checkmark.circle.fill", isEnabled: reading != nil && !isSaving,
                               onCancel: { dismiss() }) {
                 guard let value = reading else { return }
@@ -811,7 +847,7 @@ struct GlucometerSheet: View {
                 Task {
                     let saved = await appState.createNote(GlucometerEntry.note(mmol: value, at: Date()))
                     isSaving = false
-                    if saved { dismiss() } else { failed = true }
+                    if saved { dismiss() } else { BannerCenter.shared.show(.error, "Could not save the reading. Try again.") }
                 }
             }
         }
@@ -820,6 +856,7 @@ struct GlucometerSheet: View {
         .background(DashboardTheme.background.ignoresSafeArea())
         .tint(DashboardTheme.line)
         .presentationDetents([.height(250)])
+        .bannerHost()
     }
 }
 

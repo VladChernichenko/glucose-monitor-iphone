@@ -476,7 +476,7 @@ extension BackendAPI {
 
     /// Resized JPEG under 1 MB (the backend allows 10 MB; this keeps uploads fast).
     static func assistantPhotoJPEG(_ image: UIImage) -> Data? {
-        compressUnder1MB(resizeImage(image, maxSide: 1600))
+        compressUnder1MB(resizeImage(image, maxSide: 2048))
     }
 
     /// Question replies wait on the LLM; give the stream the same headroom as photo analysis.

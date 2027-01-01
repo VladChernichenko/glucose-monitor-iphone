@@ -49,13 +49,6 @@ struct OnboardingRegisterView: View {
                         .foregroundStyle(.red)
                 }
 
-                if !vm.status.isEmpty {
-                    Text(vm.status)
-                        .font(.footnote)
-                        .foregroundStyle(vm.status.hasPrefix("Error") ? .red : .green)
-                        .multilineTextAlignment(.center)
-                }
-
                 Button {
                     Task {
                         if await vm.register() {
@@ -80,6 +73,7 @@ struct OnboardingRegisterView: View {
             .padding()
         }
         .navigationTitle("Register")
+        .statusBanner(vm.status)
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(isPresented: $navigateToDataSource) {
             OnboardingDataSourceView()

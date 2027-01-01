@@ -39,7 +39,9 @@ struct ContentView: View {
         // (`reservesTabBarSpace()`) so its last item can always be scrolled clear of the bar.
         SwipePager(selection: $selectedTab, dragFraction: $swipeFraction, pageCount: Self.tabItems.count) { index in
             page(index)
-                .environment(\.tabBarInset, keyboardVisible ? 0 : tabBarHeight)
+                // Only the chat gives the space back while the keyboard is up (its input sits on the keyboard);
+                // the other pages keep it, so a sheet's keyboard never leaves their last row under the bar.
+                .environment(\.tabBarInset, keyboardVisible && index == Self.chatTab ? 0 : tabBarHeight)
         }
         .ignoresSafeArea(.container, edges: .bottom)
         .overlay(alignment: .bottom) {
@@ -52,7 +54,8 @@ struct ContentView: View {
                     })
             }
         }
-        .onPreferenceChange(TabBarHeightKey.self) { tabBarHeight = $0 }
+        // A hidden bar reports 0; keep the last measured height instead of collapsing the reserved space.
+        .onPreferenceChange(TabBarHeightKey.self) { if $0 > 0 { tabBarHeight = $0 } }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
             keyboardVisible = true
         }
@@ -114,6 +117,7 @@ struct ContentView: View {
                 BackgroundRefreshService.runBackgroundFetchIfNeeded()
             case .active:
                 guard appState.isAuthenticated else { return }
+                if let snapshot = LockScreenWidgetSnapshot.load() { LiveGlucoseActivity.sync(snapshot) }
                 Task {
                     await GlucoseMonitorAPI.proactiveRefreshSessionTokens(minimumInterval: 10 * 60)
                     await MainActor.run { appState.checkAuthentication() }
@@ -151,7 +155,10 @@ struct ContentView: View {
         )) {
             SignInView()
                 .environmentObject(appState)
+                .bannerHost()
         }
+        .bannerHost()
+        .statusBanner(appState.errorMessage ?? "")
     }
 }
 
@@ -465,6 +472,7 @@ struct DashboardView: View {
     @State private var noteToEdit: BackendAPI.GlucoseNote?
     @State private var isfSuggestion: BackendAPI.IsfMealWindowSuggestion?
     @State private var isfSuggestionBusy = false
+    @StateObject private var basalModel = BasalSuggestionModel()
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -479,6 +487,8 @@ struct DashboardView: View {
                                 Color.clear.frame(height: 0).id("dashboardTop")
                                 if appState.libreDataStale && scenePhase == .active {
                                     libreStaleBanner
+                                } else if scenePhase == .active {
+                                    quietCgmNotice
                                 }
                                 // Re-evaluated on a timer so an expired dose strip leaves without waiting for a refresh.
                                 TimelineView(.periodic(from: .now, by: 15)) { context in
@@ -492,6 +502,8 @@ struct DashboardView: View {
                                         }
                                     }
                                 }
+                                VerificationVerdictCard()
+                                BasalSuggestionCard(model: basalModel)
                                 if let suggestion = isfSuggestion, shouldShowIsfBanner(suggestion) {
                                     isfSuggestionBanner(suggestion)
                                 }
@@ -505,17 +517,13 @@ struct DashboardView: View {
                                     sensorAlarmsBar
                                 }
                                 quickActions
-                                if let msg = appState.errorMessage {
-                                    Text(msg)
-                                        .font(.footnote)
-                                        .foregroundColor(.red)
-                                        .multilineTextAlignment(.center)
-                                        .padding(.horizontal)
-                                }
                             }
                             .padding()
                         }
-                        .refreshable { await appState.refreshAll() }
+                        .refreshable {
+                            await appState.refreshAll()
+                            await basalModel.load()
+                        }
                         // Tab opened: jump to the top without a vertical scroll animation.
                         .onChange(of: scrollTopTick) { _ in
                             var t = Transaction(); t.disablesAnimations = true
@@ -527,6 +535,21 @@ struct DashboardView: View {
             .reservesTabBarSpace()
             .background(DashboardTheme.background.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
+            // Applied, kept or restored here or on the Twin screen: the banner's proposal is out of date.
+            .onChange(of: appState.coefficientsAppliedTick) { _ in
+                isfSuggestion = nil
+                Task { await loadIsfSuggestion() }
+            }
+            // A night, a low or a new dose since the last look can change the advice.
+            .onChange(of: scenePhase) { phase in
+                if phase == .active { reloadBasalSuggestion() }
+            }
+            .onChange(of: scrollTopTick) { _ in reloadBasalSuggestion() }
+            .onChange(of: appState.notes) { _ in reloadBasalSuggestion() }
+            .onChange(of: appState.isAuthenticated) { signedIn in
+                basalModel.clear()
+                if signedIn { Task { await basalModel.load() } }
+            }
             .sheet(isPresented: $showLongActing) {
                 LongActingInsulinSheet(
                     insulinName: appState.insulinPrefs?.longActingInsulin.displayName ?? "Long-acting insulin"
@@ -554,7 +577,8 @@ struct DashboardView: View {
             }
             .sheet(item: $noteToEdit) { note in
                 if note.isLongActing {
-                    LongActingInsulinSheet(insulinName: note.meal, editing: note)
+                    LongActingInsulinSheet(insulinName: note.meal, editing: note,
+                                           readOnly: !NoteEditPolicy.canEdit(note, now: Date()))
                         .environmentObject(appState)
                 } else {
                     EditNoteSheet(note: note) { body in
@@ -587,6 +611,7 @@ struct DashboardView: View {
                     await appState.fetchNotes()
                 }
                 await loadIsfSuggestion()
+                await basalModel.load()
             }
         }
     }
@@ -616,32 +641,11 @@ struct DashboardView: View {
             Text(BackendAPI.IsfMealWindowSuggestion.introText)
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            ForEach(suggestion.allWindowsOrdered) { w in
-                HStack {
-                    Text(w.displayName)
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle((w.hasIsfProposal || w.hasRatioProposal) ? .primary : .tertiary)
-                    Spacer()
-                    if w.hasIsfProposal || w.hasRatioProposal || w.ratioChangeText != nil {
-                        VStack(alignment: .trailing, spacing: 2) {
-                            if let isf = w.isfText {
-                                Text(isf)
-                            }
-                            if let ratio = w.ratioText {
-                                Text(ratio)
-                            }
-                            if let change = w.ratioChangeText {
-                                Text(change)
-                            }
-                        }
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                    } else {
-                        Text("No data yet")
-                            .font(.caption)
-                            .foregroundStyle(.tertiary)
-                    }
-                }
+            CoefficientsGrid(windows: suggestion.allWindowsOrdered)
+            if let blocked = suggestion.applyBlockedText {
+                Text(blocked)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
             HStack(spacing: 10) {
                 Button {
@@ -655,14 +659,14 @@ struct DashboardView: View {
                 .disabled(isfSuggestionBusy)
 
                 Button {
-                    Task { await acceptIsfSuggestion() }
+                    Task { await acceptIsfSuggestion(suggestion) }
                 } label: {
                     Text("Apply")
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(CardButtonStyle(isPrimary: true, color: .purple))
-                .disabled(isfSuggestionBusy)
+                .disabled(isfSuggestionBusy || suggestion.applyBlockedReason != nil)
             }
         }
         .padding()
@@ -672,6 +676,11 @@ struct DashboardView: View {
             RoundedRectangle(cornerRadius: 14)
                 .strokeBorder(Color.purple.opacity(0.35), lineWidth: 1)
         )
+    }
+
+    private func reloadBasalSuggestion() {
+        guard appState.isAuthenticated else { return }
+        Task { await basalModel.load() }
     }
 
     private func loadIsfSuggestion() async {
@@ -686,14 +695,21 @@ struct DashboardView: View {
         }
     }
 
-    private func acceptIsfSuggestion() async {
+    private func acceptIsfSuggestion(_ shown: BackendAPI.IsfMealWindowSuggestion) async {
         isfSuggestionBusy = true
         defer { isfSuggestionBusy = false }
         do {
-            try await BackendAPI.acceptIsfMealWindowSuggestion(includeRatios: true)
+            try await BackendAPI.acceptIsfMealWindowSuggestion(proposalToken: shown.proposalToken)
             isfSuggestion = nil
+            BannerCenter.shared.show(.success, "Coefficients applied.")
+            await appState.coefficientsApplied()
         } catch {
-            appState.errorMessage = "Could not apply suggestion."
+            guard let reason = BackendAPI.conflictReason(error) else {
+                appState.errorMessage = "Could not apply suggestion."
+                return
+            }
+            await loadIsfSuggestion()
+            BannerCenter.shared.show(.warning, reason)
         }
     }
 
@@ -726,6 +742,31 @@ struct DashboardView: View {
                 .accessibilityHint("Opens Settings")
         } else {
             libreStaleBannerBody(cause)
+        }
+    }
+
+    /// 10 minutes without a new reading, before the backend calls the data stale (15): the sensor phone's
+    /// Libre app most likely has not uploaded. Values and forecast stay visible.
+    private var quietCgmNotice: some View {
+        TimelineView(.periodic(from: .now, by: 30)) { context in
+            if let minutes = AppState.quietMinutes(lastReading: appState.currentReading?.timestamp, now: context.date) {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "clock.badge.exclamationmark.fill").foregroundStyle(.yellow)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("No current glucose data").font(.subheadline.bold())
+                        Text(appState.dataSource == "libre"
+                             ? "Last reading \(minutes) min ago. Values are hidden until new data arrives. Open the Libre app on the sensor phone so it uploads."
+                             : "Last reading \(minutes) min ago. Values are hidden until new data arrives. Check the sensor and the connection.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding()
+                .background(Color.yellow.opacity(0.10))
+                .clipShape(RoundedRectangle(cornerRadius: 14))
+                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.yellow.opacity(0.4), lineWidth: 1))
+            }
         }
     }
 
@@ -776,11 +817,14 @@ struct DashboardView: View {
             } else if appState.currentGlucoseSource?.isManual != true, let r = appState.currentReading, let v = r.value {
                 let displayUnit = appState.preferredGlucoseUnit
                 let displayValue = convertGlucose(v, from: r.unit, to: displayUnit)
+                // No current reading for any reason (stale source, silent sensor, no connection): dashes, never an old value.
+                let hideCurrent = appState.libreDataStale
+                    || AppState.quietMinutes(lastReading: r.timestamp, now: date) != nil
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .top, spacing: 14) {
                         VStack(alignment: .leading, spacing: 8) {
                             glucosePredictionHeadline(current: displayValue, unit: displayUnit, calc: forecastCalc, trendArrow: r.trendArrow, expanded: showExtendedForecast,
-                                                      hideValues: appState.libreDataStale,
+                                                      hideValues: hideCurrent,
                                                       hideForecast: appState.forecastHiddenAsUnreliable)
                                 .minimumScaleFactor(0.55)
                                 .lineLimit(1)
@@ -791,10 +835,10 @@ struct DashboardView: View {
                                 }
 
                             HStack(alignment: .center, spacing: 10) {
-                                if let status = r.status, !appState.libreDataStale {
+                                if let status = r.band, !hideCurrent {
                                     statusBadge(status)
                                 }
-                                if !appState.libreDataStale, let arrow = r.trendArrow,
+                                if !hideCurrent, let arrow = r.trendArrow,
                                    let word = DashboardTheme.trendWord(arrow) {
                                     Text("\(arrow) \(word)")
                                         .font(.caption)
@@ -938,15 +982,23 @@ struct DashboardView: View {
 
                 // Number row
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    // Both numbers may shrink (13.3 -> 13.3, 120 -> 130 in mg/dL) so neither ends in "...".
                     Text(currentText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.55)
                         .frame(minWidth: 60, alignment: .leading)
                     Text(trendArrowDisplay)
                         .font(.system(size: 24, weight: .semibold, design: .rounded))
                         .foregroundStyle(Self.dashboardGlucoseOrange.opacity(0.7))
                     Text(hideValues ? "--" : formatBackendGlucoseMmol(forecastValue, displayUnit: unit))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.55)
+                        .layoutPriority(1)
                     Text(unitStr)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                 }
                 .font(.system(size: 40, weight: .bold, design: .rounded))
                 .monospacedDigit()
@@ -1102,6 +1154,11 @@ struct DashboardView: View {
         return VStack(alignment: .leading, spacing: 8) {
             Text(hidden ? "Glucose Trend" : is8h ? "Forecast (4h / 8h)" : "Forecast (4h)")
                 .font(.headline)
+            if !hidden, appState.calculations?.coefficientsVerification?.isActive(at: Date()) == true {
+                Label(BackendAPI.GlucoseCalculationsResponse.CoefficientsVerification.noteText, systemImage: "checkmark.shield")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.orange)
+            }
             if let rise = appState.calculations?.lateProteinRise, !hidden {
                 lateProteinRiseBanner(rise)
             }
@@ -1284,12 +1341,15 @@ struct DashboardView: View {
     private func statusBadge(_ status: String) -> some View {
         let label: String
         let color: Color
+        // Red is kept for lows; highs are amber and a very high a deeper orange.
         switch status.lowercased() {
-        case "critical": label = "Critical"; color = .red
-        case "low":      label = "Low";      color = .orange
-        case "high":     label = "High";     color = Color(red: 0.85, green: 0.55, blue: 0)
-        default:         label = "Normal";   color = .green
+        case GlucoseBand.urgentLow, "critical": color = .red
+        case GlucoseBand.low:      color = .orange
+        case GlucoseBand.high:     color = Color(red: 0.85, green: 0.55, blue: 0)
+        case GlucoseBand.veryHigh: color = Color(red: 0.85, green: 0.35, blue: 0)
+        default:                   color = .green
         }
+        label = GlucoseBand.label(status) ?? "Normal"
         return Text(label)
             .font(.caption.bold())
             .padding(.horizontal, 10)

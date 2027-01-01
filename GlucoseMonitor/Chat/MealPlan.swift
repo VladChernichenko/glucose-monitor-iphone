@@ -100,6 +100,8 @@ extension BackendAPI {
         var description: String?
         var plannedAt: Date?
         var meal: MealMacros?
+        /// The weight the dose was taken for, once the portion was changed during the pause.
+        var dosedGrams: Double?
         var items: [MealPlanItem]?
         var plan: MealPlan?
         var doseValidUntil: Date?
@@ -112,6 +114,12 @@ extension BackendAPI {
         /// "PLAN" | "USER_ENTERED".
         var doseSource: String?
         var advisedDoseUnits: Double?
+        /// Set when the dose was logged after the meal and the backend tied it to this plan.
+        var doseAfterMeal: Bool?
+        /// Extra doses after the first ("topped up"), oldest first; absent when none.
+        var topUps: [TopUp]?
+        /// First dose plus every top-up; present only with top-ups.
+        var totalDoseUnits: Double?
         var eatenAt: Date?
         var mealNoteId: String?
         var eatenMeal: MealMacros?
@@ -135,12 +143,22 @@ extension BackendAPI {
         private enum CodingKeys: String, CodingKey {
             case userMessageId, language, state, description, plannedAt, meal, items, plan, doseValidUntil, tookAt
             case doseUnits, pauseMinutes, eatAt, overdueAt, doseNoteId, doseSource, advisedDoseUnits, eatenAt
+            case doseAfterMeal, topUps, totalDoseUnits
             case mealNoteId, eatenMeal, skippedAt, supersededBy, supersededByNoteId, supersededAt, notesDeleted
-            case mealDeleted
+            case mealDeleted, labelNote, dosedGrams
             case bannerBox = "banner"
         }
 
+        /// What was read from the package (or saved for it) and for what weight.
+        var labelNote: String?
+
         var phase: MealPlanPhase? { MealPlanPhase(rawValue: state) }
+
+        struct TopUp: Decodable, Equatable {
+            let noteId: String?
+            let units: Double
+            let at: Date?
+        }
 
         /// Not eating, or its meal (or everything it logged) was deleted.
         var isVoid: Bool { phase == .skipped || notesDeleted == true || mealDeleted == true }
@@ -158,6 +176,8 @@ extension BackendAPI {
         /// `ateAt`: naive local time of a late meal; nil = now.
         case eating(MealMacros, ateAt: String?)
         case skip
+        /// Another total weight while the pause runs; logs nothing.
+        case portion(grams: Double)
     }
 
     static func mealPlanActionPath(messageId: String, action: MealPlanAction) -> String {
@@ -166,6 +186,7 @@ extension BackendAPI {
         case .took: return "/api/assistant/plans/\(id)/took"
         case .eating: return "/api/assistant/plans/\(id)/eating"
         case .skip: return "/api/assistant/plans/\(id)/skip"
+        case .portion: return "/api/assistant/plans/\(id)/portion"
         }
     }
 
@@ -185,6 +206,8 @@ extension BackendAPI {
             body["gi"] = m.gi ?? NSNull()
         case .skip:
             break
+        case .portion(let grams):
+            body["grams"] = grams
         }
         return (try? JSONSerialization.data(withJSONObject: body)) ?? Data("{}".utf8)
     }
@@ -249,7 +272,7 @@ enum MealPlanRules {
         case "GLUCOSE_IMPLAUSIBLE_UNIT":
             return "No dose advice \u{2014} the glucose reading looks implausible. Check the sensor or do a fingerstick."
         case "FORECAST_UNRELIABLE":
-            return "AI is learning from your meals. No dose suggested yet (needs at least 10 well-forecast meals)."
+            return "AI is learning from your meals. No dose suggested yet (needs 10 of your last 15 meals forecast well)."
         case "FORECAST_LOW":
             return "No dose advice \u{2014} with this dose the forecast goes low. Eat or treat first, then plan again."
         default:
@@ -300,9 +323,15 @@ enum MealPlanRules {
         card.payload.phase == .planned && !isReplaced(card, newestPlanId: newestPlanId)
     }
 
-    /// Earliest meal time the backend accepts: tookAt (TOOK) or plannedAt (PLANNED).
-    static func ateAtLowerBound(_ p: BackendAPI.MealPlanPayload) -> Date? {
-        p.phase == .took ? p.tookAt : p.plannedAt
+    /// Earliest meal time the backend accepts: tookAt (TOOK), else a day back (a meal photographed
+    /// later), less a minute so the clamped value is still inside it when it arrives.
+    static func ateAtLowerBound(_ p: BackendAPI.MealPlanPayload, now: Date = Date()) -> Date? {
+        p.phase == .took ? p.tookAt : now.addingTimeInterval(-24 * 3600 + 60)
+    }
+
+    /// A bare time picked for an earlier meal: later than now means that time yesterday.
+    static func earlierMealTime(picked: Date, now: Date) -> Date {
+        picked.timeIntervalSince(now) < 60 ? picked : picked.addingTimeInterval(-24 * 3600)
     }
 
     /// The late-meal default: when the meal was due (eatAt), never after now.
@@ -371,6 +400,26 @@ enum MealPlanRules {
         text += " taken"
         if let tookAt = p.tookAt { text += " \(ChatFormatting.clock(tookAt))" }
         if p.doseSource == "USER_ENTERED" { text += " \u{00B7} logged, not advised" }
+        if let topUps = topUpsLabel(p) { text += "\n" + topUps }
+        return text
+    }
+
+    /// The dose on an eaten card: "4.0 U", or "4.0 U after meal" when it was logged after eating.
+    static func eatenDoseText(_ p: BackendAPI.MealPlanPayload) -> String? {
+        guard let dose = p.doseUnits else { return nil }
+        return doseText(dose) + (p.doseAfterMeal == true ? " after meal" : "")
+    }
+
+    /// "Topped up +1.5 U 12:40 \u{00B7} total 5.5 U", or nil without top-ups.
+    static func topUpsLabel(_ p: BackendAPI.MealPlanPayload) -> String? {
+        guard let topUps = p.topUps, !topUps.isEmpty else { return nil }
+        let parts = topUps.map { t -> String in
+            var s = "+" + doseText(t.units)
+            if let at = t.at { s += " \(ChatFormatting.clock(at))" }
+            return s
+        }
+        var text = "Topped up " + parts.joined(separator: ", ")
+        if let total = p.totalDoseUnits { text += " \u{00B7} total \(doseText(total))" }
         return text
     }
 
@@ -452,7 +501,7 @@ enum MealPlanRules {
         return nil
     }
 
-    private static func serverMessage(_ body: String?) -> String? {
+    static func serverMessage(_ body: String?) -> String? {
         guard let data = body?.data(using: .utf8),
               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let message = obj["message"] as? String, !message.isEmpty else { return nil }

@@ -182,8 +182,8 @@ struct LoggedRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
             Image(systemName: entry.undone ? "arrow.uturn.backward.circle" : "checkmark.circle.fill")
-                .foregroundStyle(entry.undone ? Color.secondary : Color.green)
-            Text(ChatFormatting.loggedSummary(entry.summary, forecastMin: entry.forecastMin, unit: displayUnit))
+                .foregroundStyle(entry.undone ? Color.secondary : DashboardTheme.good)
+            Text(ChatFormatting.withoutForecast(entry.summary))
                 .font(.subheadline)
                 .strikethrough(entry.undone)
                 .foregroundStyle(entry.undone ? .secondary : .primary)
@@ -197,8 +197,9 @@ struct LoggedRow: View {
                     .disabled(entry.undoMessageId == nil)
             }
         }
-        .padding(10)
-        .background(Color.green.opacity(entry.undone ? 0.04 : 0.10), in: RoundedRectangle(cornerRadius: 12))
+        .padding(12)
+        .background(DashboardTheme.bubble, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(DashboardTheme.border, lineWidth: 1.5))
     }
 }
 
@@ -237,7 +238,7 @@ struct DoseFollowUpRow: View {
 
     private var text: String {
         switch question {
-        case .purpose: return "I can't forecast this dose right now. Is it a pre-bolus or a correction?"
+        case .purpose: return "Is this dose a pre-bolus or a correction?"
         case .meal: return "Saved as a pre-bolus. Take a photo or write what you're going to eat."
         case .correctionSaved: return "Saved as a correction."
         }

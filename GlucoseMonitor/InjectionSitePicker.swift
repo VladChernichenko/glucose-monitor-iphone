@@ -65,11 +65,12 @@ struct InjectionSitePickerSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     let note: BackendAPI.GlucoseNote
+    /// Pushed inside another navigation stack (the note editor) instead of shown as its own sheet.
+    var embedded = false
 
     @State private var sites: BackendAPI.InjectionSites?
     @State private var selected: String?
     @State private var saving = false
-    @State private var failed = false
 
     private var doseLine: String {
         let units = note.insulin.rounded() == note.insulin ? String(Int(note.insulin)) : String(format: "%.1f", note.insulin)
@@ -79,7 +80,15 @@ struct InjectionSitePickerSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
+        if embedded {
+            content
+        } else {
+            NavigationStack { content }
+        }
+    }
+
+    private var content: some View {
+        Group {
             ScrollView {
                 VStack(spacing: 14) {
                     Label(doseLine, systemImage: "syringe.fill")
@@ -99,10 +108,6 @@ struct InjectionSitePickerSheet: View {
                     }
 
                     zoneCard
-
-                    if failed {
-                        Text("Couldn't save the site. Try again.").font(.footnote).foregroundStyle(.red)
-                    }
 
                     Button {
                         if let selected { Task { await save(selected) } }
@@ -128,7 +133,14 @@ struct InjectionSitePickerSheet: View {
             .navigationTitle("Where did you inject?")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Skip") { dismiss() } }
+                if !embedded {
+                    ToolbarItem(placement: .confirmationAction) { Button("Skip") { dismiss() } }
+                }
+            }
+            .bannerHost()
+            .onAppear {
+                // Show where this dose already went; saving again just confirms or changes it.
+                if selected == nil, let zone = note.siteZone, zone != InjectionZone.unknown { selected = zone }
             }
             .task { sites = try? await BackendAPI.fetchInjectionSites(rapid: !note.isLongActing) }
         }
@@ -216,12 +228,11 @@ struct InjectionSitePickerSheet: View {
 
     private func save(_ zone: String) async {
         saving = true
-        failed = false
         defer { saving = false }
         if await appState.recordInjectionSite(noteId: note.id, zone: zone) {
             dismiss()
         } else {
-            failed = true
+            BannerCenter.shared.show(.error, "Couldn't save the site. Try again.")
         }
     }
 }

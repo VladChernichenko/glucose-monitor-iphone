@@ -30,6 +30,8 @@ final class ChatViewModel: ObservableObject {
     @Published private(set) var busyPurposeIds: Set<String> = []
     /// Logged rows whose question waits for the injection-site step to finish.
     @Published private(set) var heldFollowUpIds: Set<String> = []
+    /// Logged rows whose question was answered here (a button was pressed); it is not asked again.
+    @Published private(set) var answeredFollowUpIds: Set<String> = []
     /// Removal cards with a Remove in flight; their buttons are disabled (double-tap protection).
     @Published private(set) var busyRemovalIds: Set<String> = []
 
@@ -70,10 +72,39 @@ final class ChatViewModel: ObservableObject {
     /// History plus the pinned prompt bubble, in display order.
     var bubbles: [ChatItem] {
         // A photo-only message whose photo was deleted with its meal note has nothing left to show.
-        let shown = items.filter { $0.kind != .user(text: "", hasPhoto: false) }
+        let shown = withoutUselessPhotos(items).filter { $0.kind != .user(text: "", hasPhoto: false) }
         guard let event = pendingPrompt else { return shown }
         return shown + [ChatItem(id: "prompt-\(event.id)", createdAt: event.windowEnd,
                                  kind: .glycemicPrompt(event, text: pendingPromptText))]
+    }
+
+    /// A photo has done its job once its plan is replaced or skipped, or the reply to it failed: the bubble
+    /// then shows only its text. Works from the items, so it holds after a history reload too.
+    private func withoutUselessPhotos(_ all: [ChatItem]) -> [ChatItem] {
+        let newest = newestPlanId
+        var out = all
+        var photoIndex: Int?
+        for i in out.indices {
+            switch out[i].kind {
+            case .user(_, let hasPhoto):
+                photoIndex = hasPhoto ? i : nil
+            case .mealPlan(let card):
+                if let j = photoIndex,
+                   card.payload.phase == .skipped || MealPlanRules.isReplaced(card, newestPlanId: newest) {
+                    dropPhoto(in: &out, at: j)
+                    photoIndex = nil
+                }
+            case .error:
+                if let j = photoIndex { dropPhoto(in: &out, at: j); photoIndex = nil }
+            default:
+                if out[i].isFailed, let j = photoIndex { dropPhoto(in: &out, at: j); photoIndex = nil }
+            }
+        }
+        return out
+    }
+
+    private func dropPhoto(in list: inout [ChatItem], at j: Int) {
+        if case .user(let text, true) = list[j].kind { list[j].kind = .user(text: text, hasPhoto: false) }
     }
 
     var lastMessageLine: String? {
@@ -130,9 +161,9 @@ final class ChatViewModel: ObservableObject {
         guard let label = hitRateLabel, let rate = hitRate else { return nil }
         guard rate.isSettled else {
             let needed = rate.minChecks ?? BackendAPI.AssistantHitRate.defaultMinChecks
-            return "Twin still learning: \(rate.checks) of \(needed) forecast checks so far, tap to see past forecasts"
+            return "Twin still learning: \(rate.checks) of \(needed) forecast checks so far, tap to see suggested coefficients"
         }
-        return "\(label) forecast accuracy, tap to see past forecasts"
+        return "\(label) forecast accuracy, tap to see suggested coefficients"
     }
 
     func loadHitRate() async {
@@ -163,17 +194,29 @@ final class ChatViewModel: ObservableObject {
             } else {
                 let fresh = Self.items(fromNewestFirst: page)
                 let freshIds = Set(fresh.map(\.id))
-                // Keep only what this session added (a message sent while loading), not the cached copy.
-                let added = items.filter { !cachedItemIds.contains($0.id) && !freshIds.contains($0.id) }
+                // Keep only what this session added (a message sent while loading), not the cached copy. A
+                // local bubble older than the newest server row is already in the page under its server id.
+                let newest = fresh.map(\.createdAt).max() ?? .distantPast
+                let added = items.filter {
+                    !cachedItemIds.contains($0.id) && !freshIds.contains($0.id)
+                        && !($0.id.hasPrefix("local-") && $0.createdAt <= newest)
+                }
                 items = fresh + added
                 cachedItemIds = []
                 hasMoreHistory = page.count >= pageSize
                 historyLoaded = true
             }
         } catch {
-            // Keep the cached copy (or nothing); the input still works and the next appearance retries.
+            // Keep the cached copy (or nothing); the input still works and reloadIfNeeded retries.
         }
         await hitRateLoaded
+    }
+
+    /// The chat page stays alive behind the other tabs, so nothing else would load again after a failed
+    /// first load: called when the tab is opened and when the app returns to the foreground.
+    func reloadIfNeeded() async {
+        guard !historyLoaded, !isSending else { return }
+        await loadInitial()
     }
 
     func loadOlder() async {
@@ -242,7 +285,7 @@ final class ChatViewModel: ObservableObject {
             return ChatItem(id: row.id, createdAt: row.createdAt, kind: .logged(entry))
         }
         return ChatItem(id: row.id, createdAt: row.createdAt, kind: .assistant(text: row.text ?? ""),
-                        isFailed: row.intent == "question_failed")
+                        isFailed: row.intent == "question_failed" || row.intent == "meal_prep_failed")
     }
 
     // MARK: Sending
@@ -291,6 +334,8 @@ final class ChatViewModel: ObservableObject {
         // The stream's plan has no items; the stored payload does (Edit needs them).
         if let planId = streamedPlanId { streamedPlanId = nil; await refreshPlan(messageId: planId) }
         await loadHitRate() // a quick log can add a frozen snapshot
+        // Saves the newest page on the device; without it this exchange is missing from the next launch.
+        if historyLoaded { _ = try? await service.fetchHistory(before: nil, limit: pageSize) }
         return !sendFailed
     }
 
@@ -328,6 +373,7 @@ final class ChatViewModel: ObservableObject {
             if let local = streamingUserItemId, let serverId = done.userMessageId {
                 serverIdForLocal[local] = serverId
             }
+            if done.intent == "meal_prep_failed" { items[i].isFailed = true }
             if case .logged(var entry) = items[i].kind {
                 entry.undoMessageId = done.userMessageId ?? done.assistantMessageId
                 entry.replyMessageId = done.assistantMessageId
@@ -434,6 +480,19 @@ final class ChatViewModel: ObservableObject {
 
     // MARK: Dose purpose
 
+    /// A question under a log is worth showing only while it can still be answered: not after a button was
+    /// pressed, and not once the user has written anything after it (the conversation moved on).
+    func followUpIsOpen(_ itemId: String) -> Bool {
+        guard !answeredFollowUpIds.contains(itemId), let i = index(of: itemId),
+              case .logged(let entry) = items[i].kind,
+              let question = entry.question, question != .correctionSaved else { return false }
+        return !items[(i + 1)...].contains { if case .user = $0.kind { return true } else { return false } }
+    }
+
+    func markFollowUpAnswered(_ itemId: String) {
+        answeredFollowUpIds.insert(itemId)
+    }
+
     func revealFollowUps() {
         heldFollowUpIds.removeAll()
     }
@@ -449,6 +508,7 @@ final class ChatViewModel: ObservableObject {
             if let j = index(of: itemId), case .logged(var current) = items[j].kind {
                 current.purpose = purpose
                 items[j].kind = .logged(current)
+                if purpose == "CORRECTION" { answeredFollowUpIds.insert(itemId) }
             }
             onNotesChanged?()
         } catch {
@@ -477,6 +537,10 @@ final class ChatViewModel: ObservableObject {
             if case .mealPlan(let card) = item.kind { return card.messageId }
         }
         return nil
+    }
+
+    func setPortion(messageId: String, grams: Double) async {
+        await runPlanAction(messageId: messageId, .portion(grams: grams))
     }
 
     func skipPlan(messageId: String) async {

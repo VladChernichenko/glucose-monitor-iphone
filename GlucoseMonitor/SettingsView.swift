@@ -203,7 +203,7 @@ struct SettingsView: View {
     @State private var glucoseUnit = "mmol/L"
     @State private var insulinSummary = ""
     @State private var cobSettings = BackendAPI.COBSettings(
-        isf: 2.5, carbHalfLife: 60, maxCOBDuration: 240, bodyWeightKg: nil
+        carbHalfLife: 60, maxCOBDuration: 240, bodyWeightKg: nil
     )
     @State private var targetText = ""
     @State private var rescueText = ""
@@ -216,6 +216,8 @@ struct SettingsView: View {
     @State private var settingsLoaded = false
     @State private var settingsLoadFailed = false
     @AppStorage(AppTheme.key) private var appTheme = AppTheme.system.rawValue
+    @AppStorage(LiveGlucoseActivity.enabledKey) private var liveActivityOn = true
+    @AppStorage(QuietDataAlert.enabledKey) private var quietAlertOn = true
     @State private var backendAnswers: Bool?
     @State private var accountName = ""
     @State private var avatar: UIImage?
@@ -223,16 +225,16 @@ struct SettingsView: View {
     @State private var mealWindow = MealWindow.at(hour: Calendar.current.component(.hour, from: Date()))
 
     private func windowValues(_ window: MealWindow)
-        -> (isf: Binding<Double>, csf: Binding<Double?>, coefficient: Double?, sensitivity: Double?) {
+        -> (isf: Binding<Double>, csf: Binding<Double?>, coefficient: Double?, sensitivity: Double) {
         switch window {
         case .breakfast:
-            return (isfBreakfastBinding, csfBreakfastBinding, cobSettings.csfBreakfast, cobSettings.isfBreakfast)
+            return ($cobSettings.isfBreakfast, csfBreakfastBinding, cobSettings.csfBreakfast, cobSettings.isfBreakfast)
         case .lunch:
-            return (isfLunchBinding, csfLunchBinding, cobSettings.csfLunch, cobSettings.isfLunch)
+            return ($cobSettings.isfLunch, csfLunchBinding, cobSettings.csfLunch, cobSettings.isfLunch)
         case .dinner:
-            return (isfDinnerBinding, csfDinnerBinding, cobSettings.csfDinner, cobSettings.isfDinner)
+            return ($cobSettings.isfDinner, csfDinnerBinding, cobSettings.csfDinner, cobSettings.isfDinner)
         case .night:
-            return (isfNightBinding, csfNightBinding, cobSettings.csfNight, cobSettings.isfNight)
+            return ($cobSettings.isfNight, csfNightBinding, cobSettings.csfNight, cobSettings.isfNight)
         }
     }
 
@@ -359,6 +361,41 @@ struct SettingsView: View {
                         SettingsHeader(title: "Appearance")
                     }
                     .listRowBackground(DashboardTheme.card)
+
+                    if appState.isAuthenticated {
+                        Section {
+                            Toggle("Live glucose card", isOn: $liveActivityOn)
+                                .onChange(of: liveActivityOn) { LiveGlucoseActivity.setEnabled($0) }
+                        } header: {
+                            SettingsHeader(title: "Lock Screen")
+                        } footer: {
+                            Text("Shows the reading and chart under the clock. It updates whenever the app refreshes, so open the app to start it.")
+                        }
+                        .listRowBackground(DashboardTheme.card)
+
+                        Section {
+                            Toggle("No-data alert", isOn: $quietAlertOn)
+                                .onChange(of: quietAlertOn) { QuietDataAlert.setEnabled($0) }
+                        } footer: {
+                            Text("A notification when no new reading arrives for 10 minutes. It is based on the last reading the app saw, so it can come late if the app has not refreshed.")
+                        }
+                        .listRowBackground(DashboardTheme.card)
+                    }
+
+                    if appState.isAuthenticated {
+                        Section {
+                            NavigationLink {
+                                DoctorReportView()
+                                    .reservesTabBarSpace()
+                            } label: {
+                                SettingsIconRow(icon: "doc.text", color: .green, title: "Doctor report",
+                                                value: "PDF")
+                            }
+                        } header: {
+                            SettingsHeader(title: "Reports")
+                        }
+                        .listRowBackground(DashboardTheme.card)
+                    }
 
                     if appState.isAuthenticated {
                         Section {
@@ -491,7 +528,16 @@ struct SettingsView: View {
                     loadProfile()
                 }
                 .task { await checkBackend() }
-                .onChange(of: scrollTopTick) { _ in Task { await checkBackend() } }
+                // Saving the form as it was would write the old coefficients back over the applied ones.
+                .onChange(of: appState.coefficientsAppliedTick) { _ in Task { await loadCalculationSettings() } }
+                .onChange(of: scrollTopTick) { _ in
+                    Task {
+                        await checkBackend()
+                        // The tab pager keeps this screen alive: without a reload it shows, and
+                        // Save would write back, what the values were when the app first opened it.
+                        if appState.isAuthenticated { await loadCalculationSettings(keepingEdits: true) }
+                    }
+                }
                 .fullScreenCover(isPresented: $showAvatarPicker) {
                     CameraPickerView(isPresented: $showAvatarPicker, sourceType: .photoLibrary) { image in
                         ProfileAvatar.save(image, for: accountName)
@@ -563,8 +609,8 @@ struct SettingsView: View {
     }
 
     /// The read-only ratio row: calculated 10 x window ISF / CSF, flagged when dosing would be off.
-    private func ratioDisplay(csf: Double?, windowIsf: Double?) -> (text: String, outsideEnvelope: Bool) {
-        BackendAPI.COBSettings.ratioDisplay(csf: csf, windowIsf: windowIsf, baseIsf: cobSettings.isf)
+    private func ratioDisplay(csf: Double?, windowIsf: Double) -> (text: String, outsideEnvelope: Bool) {
+        BackendAPI.COBSettings.ratioDisplay(csf: csf, windowIsf: windowIsf)
     }
 
     /// Bridges the optional `bodyWeightKg` to the non-optional `Double` expected by `SettingsNumericRow`.
@@ -576,39 +622,12 @@ struct SettingsView: View {
         )
     }
 
-    /// Per-meal-window ISF overrides default to the autotuned `isf` until the user edits them;
-    /// any edit pins a manual override for that window (saved on "Save").
-    private var isfBreakfastBinding: Binding<Double> {
-        Binding(
-            get: { cobSettings.isfBreakfast ?? cobSettings.isf },
-            set: { cobSettings.isfBreakfast = $0 }
-        )
-    }
-
-    private var isfLunchBinding: Binding<Double> {
-        Binding(
-            get: { cobSettings.isfLunch ?? cobSettings.isf },
-            set: { cobSettings.isfLunch = $0 }
-        )
-    }
-
-    private var isfDinnerBinding: Binding<Double> {
-        Binding(
-            get: { cobSettings.isfDinner ?? cobSettings.isf },
-            set: { cobSettings.isfDinner = $0 }
-        )
-    }
-
-    private var isfNightBinding: Binding<Double> {
-        Binding(
-            get: { cobSettings.isfNight ?? cobSettings.isf },
-            set: { cobSettings.isfNight = $0 }
-        )
-    }
-
-    private func loadCalculationSettings() async {
+    /// `keepingEdits` leaves the form alone when it holds changes not yet saved.
+    private func loadCalculationSettings(keepingEdits: Bool = false) async {
         do {
-            cobSettings = try await BackendAPI.fetchCOBSettings()
+            let fetched = try await BackendAPI.fetchCOBSettings()
+            if keepingEdits && settingsLoaded && savedSnapshot != currentSnapshot { return }
+            cobSettings = fetched
             syncTargetFields()
             savedSnapshot = currentSnapshot
             settingsLoaded = true
@@ -782,14 +801,9 @@ private struct BackendSettingsDetailView: View {
                     Task { await signIn() }
                 }
                 .disabled(isBusy || username.isEmpty || password.isEmpty)
-
-                if !signInStatus.isEmpty {
-                    Text(signInStatus)
-                        .font(.footnote)
-                        .foregroundStyle(signInStatus.hasPrefix("OK") ? .green : .red)
-                }
             }
             .listRowBackground(DashboardTheme.card)
+            .statusBanner(signInStatus)
         }
         .dismissKeyboardOnInteraction()
         .dashboardList()
@@ -923,14 +937,9 @@ private struct DataSourceSettingsDetailView: View {
                         Task { await syncLibre() }
                     }
                     .disabled(isBusy || libreEmail.isEmpty || librePassword.isEmpty || !appState.isAuthenticated)
-
-                    if !libreStatus.isEmpty {
-                        Text(libreStatus)
-                            .font(.footnote)
-                            .foregroundStyle(libreStatus.hasPrefix("OK") ? .green : .red)
-                    }
                 }
                 .listRowBackground(DashboardTheme.card)
+                .statusBanner(libreStatus)
             }
 
             if dataSource == .nightscout {
@@ -946,14 +955,9 @@ private struct DataSourceSettingsDetailView: View {
                         Task { await saveNightscout() }
                     }
                     .disabled(isBusy || nightscoutURL.isEmpty || !appState.isAuthenticated)
-
-                    if !nightscoutStatus.isEmpty {
-                        Text(nightscoutStatus)
-                            .font(.footnote)
-                            .foregroundStyle(nightscoutStatus.hasPrefix("OK") ? .green : .red)
-                    }
                 }
                 .listRowBackground(DashboardTheme.card)
+                .statusBanner(nightscoutStatus)
             }
         }
         .dismissKeyboardOnInteraction()
@@ -1057,14 +1061,9 @@ private struct InsulinPreferencesDetailView: View {
                     Task { await saveInsulinPrefs() }
                 }
                 .disabled(isBusy || selectedRapid.isEmpty || selectedLongActing.isEmpty)
-
-                if !insulinStatus.isEmpty {
-                    Text(insulinStatus)
-                        .font(.footnote)
-                        .foregroundStyle(insulinStatus.hasPrefix("OK") ? .green : .red)
-                }
             }
             .listRowBackground(DashboardTheme.card)
+            .statusBanner(insulinStatus)
         }
         .dashboardList()
         .navigationTitle("Insulin Preferences")

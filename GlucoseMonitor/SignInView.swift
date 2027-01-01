@@ -43,7 +43,8 @@ private struct SignInForm: View {
     @EnvironmentObject var appState: AppState
     #if DEBUG
     @State private var localIP = ""
-    @State private var useLocalServer = false
+    @State private var serverChoice = ServerChoice.standard
+    @State private var cloudflareURL = ""
     #endif
     @State private var username = ""
     @State private var password = ""
@@ -54,8 +55,30 @@ private struct SignInForm: View {
         VStack(spacing: 16) {
             #if DEBUG
             VStack(alignment: .leading, spacing: 8) {
-                Toggle("Use local server (debug)", isOn: $useLocalServer)
-                if useLocalServer {
+                Picker("Server (debug)", selection: $serverChoice) {
+                    ForEach(ServerChoice.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                if serverChoice == .cloudflare {
+                    HStack {
+                        Text("Tunnel URL")
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        TextField("https://xxxx.trycloudflare.com", text: $cloudflareURL)
+                            .keyboardType(.URL)
+                            .multilineTextAlignment(.trailing)
+                            .autocorrectionDisabled()
+                            .textInputAutocapitalization(.never)
+                    }
+                    Button("Apply Cloudflare server") {
+                        GlucoseMonitorAPI.storeLocalIP("")
+                        GlucoseMonitorAPI.storeBackendBaseURL(cloudflareURL)
+                        WatchSessionBridge.shared.syncSettings()
+                        status = "Backend set to Cloudflare tunnel."
+                    }
+                    .disabled(cloudflareURL.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+                if serverChoice == .local {
                     HStack {
                         Text("Server IP")
                             .foregroundStyle(.secondary)
@@ -74,6 +97,7 @@ private struct SignInForm: View {
                         GlucoseMonitorAPI.storeLocalIP(localIP)
                         if !localIP.isEmpty {
                             GlucoseMonitorAPI.storeBackendBaseURL(GlucoseMonitorAPI.localBackendURL())
+                            WatchSessionBridge.shared.syncSettings()
                             status = "Backend set to local server."
                         }
                     }
@@ -97,13 +121,6 @@ private struct SignInForm: View {
             .background(Color(.secondarySystemBackground))
             .clipShape(RoundedRectangle(cornerRadius: 10))
 
-            if !status.isEmpty {
-                Text(status)
-                    .font(.footnote)
-                    .foregroundStyle(status.hasPrefix("Error") ? .red : .green)
-                    .multilineTextAlignment(.center)
-            }
-
             Button {
                 Task { await signIn() }
             } label: {
@@ -120,12 +137,31 @@ private struct SignInForm: View {
             }
             .buttonStyle(.cardPrimary)
             .disabled(isBusy || username.isEmpty || password.isEmpty)
+
+            #if DEBUG
+            Button {
+                Task { await testSignIn() }
+            } label: {
+                Label("Test login", systemImage: "testtube.2")
+                    .frame(maxWidth: .infinity)
+                    .padding(12)
+            }
+            .buttonStyle(.cardOutline)
+            .disabled(isBusy)
+            #endif
         }
         .padding()
+        .statusBanner(status)
         .onAppear {
             #if DEBUG
             localIP = GlucoseMonitorAPI.sharedDefaults().string(forKey: GlucoseMonitorAPI.StorageKey.localIP) ?? ""
-            useLocalServer = !localIP.isEmpty
+            let current = GlucoseMonitorAPI.effectiveBackendBaseURL()
+            if !localIP.isEmpty {
+                serverChoice = .local
+            } else if current.lowercased().contains("trycloudflare.com") {
+                serverChoice = .cloudflare
+                cloudflareURL = current
+            }
             #endif
             username = GlucoseMonitorAPI.storedAppUsername()
             password = GlucoseMonitorAPI.storedAppPassword()
@@ -138,15 +174,71 @@ private struct SignInForm: View {
         }
     }
 
+    #if DEBUG
+    private enum ServerChoice: String, CaseIterable, Identifiable {
+        case standard, local, cloudflare
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .standard: return "Default"
+            case .local: return "Local"
+            case .cloudflare: return "Cloudflare"
+            }
+        }
+    }
+
+    /// The backend the chosen option points at; falls back to the stored one while a field is empty.
+    private func selectedBase() -> String {
+        let tunnel = cloudflareURL.trimmingCharacters(in: .whitespaces)
+        switch serverChoice {
+        case .local where !localIP.isEmpty: return GlucoseMonitorAPI.localBackendURL()
+        case .cloudflare where !tunnel.isEmpty:
+            let withScheme = tunnel.contains("://") ? tunnel : "https://" + tunnel
+            return withScheme.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        default: return GlucoseMonitorAPI.effectiveBackendBaseURL()
+        }
+    }
+
+    /// Signs in as the account the backend names in APP_TEST_LOGIN_USERNAME (synthetic data, no LibreLinkUp).
+    /// The backend answers 404 unless that is set, so this does nothing on a normal server.
+    private func testSignIn() async {
+        isBusy = true
+        status = ""
+        defer { isBusy = false }
+        let base = selectedBase()
+        guard let url = URL(string: base.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/api/auth/test-login") else {
+            status = "Error: bad server address"
+            return
+        }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        do {
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            guard let http = resp as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+            guard (200 ..< 300).contains(http.statusCode) else {
+                status = http.statusCode == 404 ? "Error: test login is off on this server" : "Error: HTTP \(http.statusCode)"
+                return
+            }
+            let body = try GlucoseMonitorAPI.jsonDecoder().decode(GlucoseMonitorAPI.AuthResponseBody.self, from: data)
+            GlucoseMonitorAPI.storeBackendBaseURL(base)
+            GlucoseMonitorAPI.storeSessionTokens(accessToken: body.accessToken, refreshToken: body.refreshToken)
+            await MainActor.run {
+                appState.checkAuthentication()
+                appState.didSignIn()
+            }
+        } catch {
+            status = "Error: \(error.localizedDescription)"
+        }
+    }
+    #endif
+
     private func signIn() async {
         isBusy = true
         status = ""
         defer { isBusy = false }
         do {
             #if DEBUG
-            let base = useLocalServer && !localIP.isEmpty
-                ? GlucoseMonitorAPI.localBackendURL()
-                : GlucoseMonitorAPI.effectiveBackendBaseURL()
+            let base = selectedBase()
             #else
             let base = GlucoseMonitorAPI.effectiveBackendBaseURL()
             #endif

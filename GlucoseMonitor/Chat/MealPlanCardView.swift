@@ -11,6 +11,8 @@ struct MealPlanActions {
     let onEat: (_ macros: BackendAPI.MealMacros?, _ ateAt: Date?) -> Void
     let onSkip: () -> Void
     let onReplan: ([BackendAPI.MealPlanItem]) -> Void
+    /// Another total weight for a dosed plan that is not eaten yet.
+    var onPortion: (_ grams: Double) -> Void = { _ in }
     /// History banner (Task 22): answer state and the three things the user can do with it.
     var bannerState: HistoryBannerState = .initial
     var onChooseDose: (_ units: Double) -> Void = { _ in }
@@ -18,6 +20,8 @@ struct MealPlanActions {
     var onBannerBack: () -> Void = {}
     /// The forecast for a dose being typed; nil when it could not be fetched. Writes nothing.
     var onPreviewDose: (_ units: Double) async -> BackendAPI.DoseRecheck? = { _ in nil }
+    /// Rapid insulin still active right now, to say so on a plan that has not been dosed yet.
+    var activeInsulinUnits: Double?
 }
 
 /// Meal prep plan card (spec screens 3, 4, 11): macros with ranges, dose, pause, forecast with cone,
@@ -29,8 +33,11 @@ struct MealPlanCardView: View {
     let actions: MealPlanActions
 
     @State private var showReplan = false
-    @State private var macroSheet: MacroSheetMode?
+    @State private var showPortion = false
+    @State private var showLateTime = false
+    @State private var question: CardQuestion?
     @State private var showDoseEntry = false
+    @State private var showEarlier = false
     @State private var doseText = ""
     /// The re-forecast of the typed dose; `recheck` nil = the request failed.
     @State private var preview: (units: Double, recheck: BackendAPI.DoseRecheck?)?
@@ -40,24 +47,39 @@ struct MealPlanCardView: View {
             content(now: context.date)
         }
         .sheet(isPresented: $showDoseEntry) { doseSheet }
+        .sheet(isPresented: $showEarlier) {
+            EarlierMealSheet { picked in
+                let now = Date()
+                actions.onEat(nil, MealPlanRules.ateAtToSend(
+                    picked: MealPlanRules.earlierMealTime(picked: picked, now: now),
+                    lower: MealPlanRules.ateAtLowerBound(card.payload, now: now), now: now))
+            }
+        }
         .sheet(isPresented: $showReplan) {
             MealWeightSheet(items: replanSeed, grams: totalGrams) { actions.onReplan($0) }
         }
-        .sheet(item: $macroSheet) { mode in
-            let p = card.payload
-            let now = Date()
-            MealMacrosSheet(initial: p.meal ?? midMacros,
-                            title: "Edit meal",
-                            lower: MealPlanRules.ateAtLowerBound(p),
-                            defaultTime: mode == .late ? MealPlanRules.lateMealDefault(p, now: now) : now) {
-                actions.onEat($0, $1)
+        .sheet(isPresented: $showPortion) {
+            MealWeightSheet(items: replanSeed, grams: totalGrams, confirm: "Save", dose: card.payload.doseUnits,
+                            dosedGrams: card.payload.dosedGrams ?? totalGrams) {
+                actions.onPortion($0.compactMap(\.grams).reduce(0, +))
             }
         }
+        .sheet(isPresented: $showLateTime) {
+            let p = card.payload
+            EarlierMealSheet(initial: MealPlanRules.lateMealDefault(p, now: Date())) { picked in
+                let now = Date()
+                actions.onEat(nil, MealPlanRules.ateAtToSend(
+                    picked: MealPlanRules.earlierMealTime(picked: picked, now: now),
+                    lower: MealPlanRules.ateAtLowerBound(p, now: now), now: now))
+            }
+        }
+        .sheet(item: $question) { ConfirmSheet(question: $0) }
     }
 
-    enum MacroSheetMode: String, Identifiable {
-        case edit, late
-        var id: String { rawValue }
+    /// Every button that acts at once asks first; the others open a window that has its own confirm.
+    private func ask(_ text: String, confirm: String, _ action: @escaping () -> Void) {
+        hideKeyboard()
+        question = CardQuestion(text: text, confirm: confirm, action: action)
     }
 
     private var plan: BackendAPI.MealPlan { card.plan }
@@ -83,12 +105,11 @@ struct MealPlanCardView: View {
         .accessibilityElement(children: .contain)
     }
 
-    // MARK: Planned
+    // MARK: Analysis
 
+    /// What the meal is: before the dose and, at the weight chosen since, while the pause runs.
     @ViewBuilder
-    private func plannedSection(now: Date) -> some View {
-        let dose = AppFlavor.advice ? MealPlanRules.advisedDose(card, now: now) : nil
-        let expired = MealPlanRules.isExpired(card, now: now)
+    private var analysisSection: some View {
         Label("AI Nutrition Analysis", systemImage: "sparkles")
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(.secondary)
@@ -101,6 +122,18 @@ struct MealPlanCardView: View {
             }
         }
         macroGrid
+        if let note = card.payload.labelNote {
+            Text(note).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    // MARK: Planned
+
+    @ViewBuilder
+    private func plannedSection(now: Date) -> some View {
+        let dose = AppFlavor.advice ? MealPlanRules.advisedDose(card, now: now) : nil
+        let expired = MealPlanRules.isExpired(card, now: now)
+        analysisSection
         if let dose {
             HStack(alignment: .firstTextBaseline) {
                 Text(MealPlanRules.doseText(dose))
@@ -120,20 +153,39 @@ struct MealPlanCardView: View {
             // Still learning is information; every other reason for no dose is a warning.
             notice(why, learning: !plan.stale && plan.refusalCode == "FORECAST_UNRELIABLE")
         }
+        if let iob = actions.activeInsulinUnits, iob >= 0.05 {
+            Label(String(format: "Active insulin: %.1f U. Count it before you add a dose.", iob),
+                  systemImage: "syringe")
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(Color(red: 0.58, green: 0.8, blue: 1))
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
         VStack(spacing: 8) {
             HStack(spacing: 8) {
                 if let dose, dose > 0 {
                     actionButton("Took it", icon: "checkmark.circle.fill", style: .primary) {
-                        actions.onTook(dose, MealPlanRules.advisedPause(card, now: now) ?? 0)
+                        let pause = MealPlanRules.advisedPause(card, now: now) ?? 0
+                        ask("Did you take \(MealPlanRules.doseText(dose))?", confirm: "Took it") { actions.onTook(dose, pause) }
                     }
                 } else if !AppFlavor.advice {
-                    actionButton("Log Meal", icon: "checkmark.circle.fill", style: .primary) { actions.onEat(nil, nil) }
+                    actionButton("Log Meal", icon: "checkmark.circle.fill", style: .primary) {
+                        ask("Log this meal as eaten now?", confirm: "Log meal") { actions.onEat(nil, nil) }
+                    }
                 } else {
                     actionButton("Log Dose", icon: "plus.circle.fill", style: .primary) { hideKeyboard(); doseText = ""; showDoseEntry = true }
                 }
                 actionButton(expired ? "Re-plan" : "Edit Weight", icon: "pencil", style: .outline) { hideKeyboard(); showReplan = true }
             }
-            actionButton("Not Eating", icon: nil, style: .muted, action: actions.onSkip)
+            HStack(spacing: 8) {
+                actionButton("Ate earlier", icon: "clock.arrow.circlepath", style: .outline) { hideKeyboard(); showEarlier = true }
+                actionButton((actions.activeInsulinUnits ?? 0) >= 0.05 ? "No extra insulin" : "Eat with no insulin",
+                             icon: "fork.knife", style: .outline) {
+                    ask("Log this meal as eaten now, with no insulin?", confirm: "Log meal") { actions.onEat(nil, nil) }
+                }
+            }
+            actionButton("Not Eating", icon: nil, style: .muted) {
+                ask("Cancel this meal plan?", confirm: "Not eating", actions.onSkip)
+            }
         }
         .disabled(actions.isBusy)
     }
@@ -404,24 +456,30 @@ struct MealPlanCardView: View {
     @ViewBuilder
     private func tookSection(now: Date, overdue: Bool) -> some View {
         let p = card.payload
-        HStack(alignment: .firstTextBaseline) {
-            Text(MealPlanRules.dosedLabel(p)).font(.subheadline.weight(.semibold))
-            Spacer()
-            if let d = p.description { Text(d).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
-        }
+        analysisSection
+        Text(MealPlanRules.dosedLabel(p))
+            .font(.subheadline.weight(.semibold))
+            .frame(maxWidth: .infinity, alignment: .leading)
         if overdue {
             Text("Meal not logged \u{00B7} \(p.doseUnits.map(MealPlanRules.doseText) ?? "the dose") is active. If you ate, log the meal; if not, eat something or tell me.")
                 .font(.subheadline)
             let due = MealPlanRules.lateMealDefault(p, now: now)
             HStack(spacing: 8) {
                 Button("I ate at \(ChatFormatting.clock(due))") {
-                    actions.onEat(nil, MealPlanRules.ateAtToSend(picked: due, lower: MealPlanRules.ateAtLowerBound(p), now: Date()))
+                    ask("Log this meal as eaten at \(ChatFormatting.clock(due))?", confirm: "Log meal") {
+                        actions.onEat(nil, MealPlanRules.ateAtToSend(picked: due, lower: MealPlanRules.ateAtLowerBound(p), now: Date()))
+                    }
                 }
                 .buttonStyle(CardButtonStyle(isPrimary: true, color: .orange))
-                Button("Other time\u{2026}") { macroSheet = .late }.buttonStyle(.cardOutline)
-                Button("Didn't eat", action: actions.onSkip).buttonStyle(.cardOutline)
+                Button("Other time\u{2026}") { showLateTime = true }.buttonStyle(.cardOutline)
+                Button("Didn't eat") { ask("You didn't eat this meal?", confirm: "Didn't eat", actions.onSkip) }
+                    .buttonStyle(.cardOutline)
             }
             .disabled(actions.isBusy)
+            if totalGrams != nil {
+                actionButton("Edit weight", icon: "pencil", style: .outline) { showPortion = true }
+                    .disabled(actions.isBusy)
+            }
         } else {
             VStack(spacing: 2) {
                 if let countdown = MealPlanRules.countdown(p, now: now) {
@@ -433,9 +491,16 @@ struct MealPlanCardView: View {
             }
             .frame(maxWidth: .infinity)
             HStack(spacing: 8) {
-                Button("Eating now") { actions.onEat(nil, nil) }.buttonStyle(.cardPrimary)
-                Button("Edit meal") { macroSheet = .edit }.buttonStyle(.cardOutline)
-                Button("Not eating", action: actions.onSkip).buttonStyle(.cardOutline)
+                Button("Eating now") { ask("Log this meal as eaten now?", confirm: "Eating now") { actions.onEat(nil, nil) } }
+                    .buttonStyle(.cardPrimary)
+                if totalGrams != nil {
+                    Button("Edit weight") { showPortion = true }.buttonStyle(.cardOutline)
+                }
+                Button("Not eating") {
+                    ask("Skip this meal? The \(p.doseUnits.map(MealPlanRules.doseText) ?? "dose") stays logged.",
+                        confirm: "Not eating", actions.onSkip)
+                }
+                .buttonStyle(.cardOutline)
             }
             .disabled(actions.isBusy)
         }
@@ -447,7 +512,7 @@ struct MealPlanCardView: View {
         var text = "Meal \(fmt(m?.carbs)) g"
         if let m { text += " (fat \(fmt(m.fat)), protein \(fmt(m.protein)), fiber \(fmt(m.fiber)))" }
         if let at = p.eatenAt { text += " at \(ChatFormatting.clock(at))" }
-        if let dose = p.doseUnits { text += " \u{00B7} \(MealPlanRules.doseText(dose))" }
+        if let dose = MealPlanRules.eatenDoseText(p) { text += " \u{00B7} \(dose)" }
         return VStack(alignment: .leading, spacing: 4) {
             if p.isVoid {
                 // The logged notes were deleted: keep the line as history, not as a live log.
@@ -462,6 +527,11 @@ struct MealPlanCardView: View {
                 Label(text, systemImage: "checkmark.circle.fill")
                     .font(.subheadline)
                     .foregroundStyle(.primary)
+                if let topUps = MealPlanRules.topUpsLabel(p) {
+                    Text(topUps)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
         }
     }
@@ -575,10 +645,6 @@ struct MealPlanCardView: View {
 
     // MARK: Edit seeds
 
-    private var midMacros: BackendAPI.MealMacros {
-        .init(carbs: plan.carbs.mid, fat: plan.fat.mid, protein: plan.protein.mid, fiber: plan.fiber.mid, gi: plan.gi)
-    }
-
     private var replanSeed: [BackendAPI.MealPlanItem] {
         if let items = card.payload.items, !items.isEmpty { return items }
         return [.init(name: card.payload.description ?? "", grams: nil)]
@@ -591,6 +657,10 @@ struct MealPlanCardView: View {
 struct MealWeightSheet: View {
     let items: [BackendAPI.MealPlanItem]
     let grams: Double?
+    var confirm = "Recalculate"
+    /// Set once the dose is in: the window then says what it was taken for.
+    var dose: Double?
+    var dosedGrams: Double?
     let onReplan: ([BackendAPI.MealPlanItem]) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
@@ -608,7 +678,15 @@ struct MealWeightSheet: View {
                     .frame(width: 140, height: 50)
                 Text("g").foregroundStyle(.secondary)
             }
-            MiniWindowButtons(confirm: "Recalculate", icon: "arrow.clockwise", isEnabled: total != nil,
+            if let dose, let dosedGrams {
+                Text("\(MealPlanRules.doseText(dose)) was taken for \(ChatFormatting.backendNumber(dosedGrams)) g.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                if let total, total < dosedGrams {
+                    Text("Less food than that: watch for a low.").font(.subheadline).foregroundStyle(.orange)
+                }
+            }
+            MiniWindowButtons(confirm: confirm, icon: dose == nil ? "arrow.clockwise" : "checkmark.circle.fill",
+                              isEnabled: total != nil,
                               onCancel: { dismiss() }) {
                 guard let total else { return }
                 onReplan(MealPlanRules.rescaled(items, to: total))
@@ -619,96 +697,53 @@ struct MealWeightSheet: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(DashboardTheme.background.ignoresSafeArea())
         .tint(DashboardTheme.line)
-        .presentationDetents([.height(250)])
+        .presentationDetents([.height(dose == nil ? 250 : 310)])
         .onAppear {
             if text.isEmpty, let grams { text = ChatFormatting.backendNumber(grams) }
         }
     }
 }
 
-// MARK: - Edit meal: macros for Eating now
+// MARK: - Meal time and confirmations
 
-/// Adjust macros and the meal time, then log the meal (Eating now / late meal / without insulin).
-/// The time is bounded to [tookAt or plannedAt, now], the backend's `ateAt` rule.
-struct MealMacrosSheet: View {
-    let initial: BackendAPI.MealMacros
-    var title = "Edit meal"
-    let lower: Date?
-    let defaultTime: Date
-    let onEat: (BackendAPI.MealMacros, Date?) -> Void
+/// A meal eaten earlier: only the time. The planned meal is logged as it is.
+struct EarlierMealSheet: View {
+    var initial = Date()
+    let onLog: (Date) -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var ateAt = Date()
-    @State private var openedAt = Date()
-    @State private var carbs = ""
-    @State private var fat = ""
-    @State private var protein = ""
-    @State private var fiber = ""
+    @State private var time = Date()
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Group {
-                    Section {
-                        field("Carbs", $carbs)
-                        field("Fat", $fat)
-                        field("Protein", $protein)
-                        field("Fiber", $fiber)
-                    }
-                    Section {
-                        DatePicker("Ate at", selection: $ateAt, in: timeRange, displayedComponents: [.hourAndMinute])
-                    }
-                }
-                .listRowBackground(DashboardTheme.card)
-            }
-            .dashboardList()
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Log meal") {
-                        guard let m = macros else { return }
-                        onEat(m, MealPlanRules.ateAtToSend(picked: ateAt, lower: lower, now: Date()))
-                        dismiss()
-                    }
-                    .disabled(macros == nil)
-                }
-            }
-            .onAppear {
-                openedAt = Date()
-                ateAt = min(max(defaultTime, timeRange.lowerBound), timeRange.upperBound)
-                carbs = text(initial.carbs); fat = text(initial.fat)
-                protein = text(initial.protein); fiber = text(initial.fiber)
-            }
+        VStack(spacing: 14) {
+            Text("Ate at").font(.headline)
+            DatePicker("Time", selection: $time, displayedComponents: [.hourAndMinute])
+            MiniWindowButtons(confirm: "Log meal", icon: "checkmark.circle.fill", isEnabled: true,
+                              onCancel: { dismiss() }) { onLog(time); dismiss() }
         }
+        .miniWindow(height: 200)
+        .onAppear { time = initial }
     }
+}
 
-    private func field(_ title: String, _ value: Binding<String>) -> some View {
-        HStack {
-            Text(title)
-            TextField("0", text: value).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
-            Text("g").foregroundStyle(.secondary)
+struct CardQuestion: Identifiable {
+    let id = UUID()
+    let text: String
+    let confirm: String
+    let action: () -> Void
+}
+
+/// "Are you sure?" as a mini window of the app.
+struct ConfirmSheet: View {
+    let question: CardQuestion
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 18) {
+            Text(question.text).font(.headline).multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            MiniWindowButtons(confirm: question.confirm, icon: "checkmark.circle.fill", isEnabled: true,
+                              onCancel: { dismiss() }) { dismiss(); question.action() }
         }
-    }
-
-    private func text(_ v: Double?) -> String { v.map { String(Int($0.rounded())) } ?? "" }
-
-    /// [lower, now]; with no lower bound only "now" is offered (no backdating the server can't check).
-    private var timeRange: ClosedRange<Date> {
-        let upper = max(openedAt, Date())
-        return min(lower ?? upper, upper)...upper
-    }
-
-    private func parse(_ s: String) -> Double? {
-        let t = s.trimmingCharacters(in: .whitespaces)
-        return t.isEmpty ? 0 : Double(t.replacingOccurrences(of: ",", with: "."))
-    }
-
-    /// Nil when out of the backend's limits (carbs/fat/protein 0-300, fiber 0-100, some macros > 0).
-    private var macros: BackendAPI.MealMacros? {
-        guard let c = parse(carbs), let f = parse(fat), let p = parse(protein), let fi = parse(fiber),
-              (0...300).contains(c), (0...300).contains(f), (0...300).contains(p), (0...100).contains(fi),
-              c + f + p > 0 else { return nil }
-        return .init(carbs: c, fat: f, protein: p, fiber: fi, gi: initial.gi)
+        .miniWindow(height: 180)
     }
 }

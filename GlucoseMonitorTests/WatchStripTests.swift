@@ -417,7 +417,7 @@ final class WatchStripTests: XCTestCase {
 
     private func cobJSON(extra: String = "") -> Data {
         """
-        {"isf":2.5,"carbHalfLife":60,"maxCOBDuration":240\(extra)}
+        {"isfBreakfast":2.5,"isfLunch":2.5,"isfDinner":2.5,"isfNight":2.5,"carbHalfLife":60,"maxCOBDuration":240\(extra)}
         """.data(using: .utf8)!
     }
 

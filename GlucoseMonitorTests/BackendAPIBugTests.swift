@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 @testable import GlucoseMonitor
 
 /// Regression tests for BackendAPI-level bugs.
@@ -356,5 +357,20 @@ final class BackendAPIBugTests: XCTestCase {
             "iOS-10: status field must decode correctly.")
         XCTAssertEqual(reading.unit, "mmol/L",
             "iOS-10: unit field must decode correctly.")
+    }
+}
+
+/// The upload size is in pixels: a screen-scale renderer used to send photos three times too large.
+@MainActor
+final class AssistantPhotoSizeTests: XCTestCase {
+    func testAssistantPhotoIsResizedInPixels() throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let photo = UIGraphicsImageRenderer(size: CGSize(width: 3000, height: 4000), format: format)
+            .image { $0.fill(CGRect(x: 0, y: 0, width: 3000, height: 4000)) }
+        let data = try XCTUnwrap(BackendAPI.assistantPhotoJPEG(photo))
+        let sent = try XCTUnwrap(UIImage(data: data)?.cgImage)
+        XCTAssertEqual(sent.width, 1536)
+        XCTAssertEqual(sent.height, 2048)
     }
 }

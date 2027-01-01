@@ -17,7 +17,7 @@ struct ChatOverlayView: View {
     @State private var showFoodCamera = false
     @State private var showFoodLibrary = false
     @State private var pagingEnabled = false
-    @State private var showTwinForecast = false
+    @State private var showTwin = false
     @FocusState private var inputFocused: Bool
 
     var body: some View {
@@ -53,10 +53,14 @@ struct ChatOverlayView: View {
             await model.loadInitial()
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
-            Task { await model.loadHitRate() }
+            Task {
+                await model.reloadIfNeeded()
+                await model.loadHitRate()
+            }
         }
-        .sheet(isPresented: $showTwinForecast) {
-            NavigationStack { TwinForecastView() }
+        .onChange(of: scrollToBottomTick) { _ in Task { await model.reloadIfNeeded() } }
+        .sheet(isPresented: $showTwin) {
+            NavigationStack { TwinCoefficientsView(hitRate: model.hitRate) }
                 .environmentObject(appState)
         }
         .onChange(of: appState.siteStepDoneTick) { _ in model.revealFollowUps() }
@@ -82,11 +86,13 @@ struct ChatOverlayView: View {
             onEat: { macros, ateAt in Task { await model.eatPlan(messageId: id, macros: macros, ateAt: ateAt) } },
             onSkip: { Task { await model.skipPlan(messageId: id) } },
             onReplan: { items in Task { await model.replan(items: items) } },
+            onPortion: { grams in Task { await model.setPortion(messageId: id, grams: grams) } },
             bannerState: model.bannerState(id),
             onChooseDose: { units in Task { await model.chooseBannerDose(messageId: id, units: units) } },
             onConfirmRed: { model.confirmBannerRed(messageId: id) },
             onBannerBack: { model.resetBanner(messageId: id) },
-            onPreviewDose: { units in await model.previewDose(messageId: id, units: units) })
+            onPreviewDose: { units in await model.previewDose(messageId: id, units: units) },
+            activeInsulinUnits: appState.displayedIOB)
     }
 
     private func proposalActions(_ card: EventProposalCard) -> EventProposalActions {
@@ -178,9 +184,9 @@ struct ChatOverlayView: View {
 
     @ViewBuilder
     private var hitRatePill: some View {
-        // Opens "Forecast at each log", so it goes with the forecast.
+        // The pill states forecast accuracy, so it goes with the forecast.
         if !appState.forecastHiddenAsUnreliable, let label = model.hitRateLabel {
-            Button { showTwinForecast = true } label: {
+            Button { showTwin = true } label: {
                 Text(label)
                     .font(.caption.weight(.semibold))
                     .padding(.horizontal, 10).padding(.vertical, 4)
@@ -214,11 +220,11 @@ struct ChatOverlayView: View {
                                        prompt: promptActions,
                                        mealPlan: mealPlanActions,
                                        proposal: proposalActions,
-                                       followUp: model.heldFollowUpIds.contains(item.id) ? nil : DoseFollowUpActions(
+                                       followUp: model.heldFollowUpIds.contains(item.id) || !model.followUpIsOpen(item.id) ? nil : DoseFollowUpActions(
                                            isBusy: model.busyPurposeIds.contains(item.id),
                                            onPurpose: { p in Task { await model.setDosePurpose(itemId: item.id, purpose: p) } },
-                                           onTakePhoto: { pickFoodPhoto(second: false) },
-                                           onWrite: { inputFocused = true }),
+                                           onTakePhoto: { model.markFollowUpAnswered(item.id); pickFoodPhoto(second: false) },
+                                           onWrite: { model.markFollowUpAnswered(item.id); inputFocused = true }),
                                        removal: removalActions,
                                        sickMode: sickActions,
                                        sentPhoto: model.sentPhotos[item.id])

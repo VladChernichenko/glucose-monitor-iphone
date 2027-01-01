@@ -53,6 +53,8 @@ final class AppState: ObservableObject {
     @Published var pendingSiteNote: BackendAPI.GlucoseNote?
     /// Bumped when the injection-site step after a dose is over (picker closed, or nothing to ask).
     @Published var siteStepDoneTick = 0
+    /// Bumped when suggested coefficients are accepted, so screens holding the old ones reload.
+    @Published private(set) var coefficientsAppliedTick = 0
     /// Glycemic events for the chart's recent range (see `AppState+Glycemic.swift`).
     @Published var glycemicEvents: [BackendAPI.GlycemicEvent] = []
     /// The one event the server wants to ask about now.
@@ -227,6 +229,7 @@ final class AppState: ObservableObject {
         sensorInfo = nil
         clearEventPromptState()
         GlucoseMonitorAPI.sharedDefaults().removeObject(forKey: LockScreenWidgetSnapshot.storageKey)
+        LiveGlucoseActivity.end()
         DashboardCache.clear()
         ChatHistoryCache.clear()
         if let widget = WidgetSession.take() {
@@ -258,6 +261,15 @@ final class AppState: ObservableObject {
 
     /// The CGM counts as silent once its newest reading is older than this.
     static let cgmSilenceThreshold: TimeInterval = 15 * 60
+    /// The dashboard warns, without hiding anything yet, once the newest reading is this old.
+    static let cgmQuietNoticeAfter: TimeInterval = 10 * 60
+
+    /// Minutes since the newest reading when it is time for the early "no new data" notice; nil before that.
+    static func quietMinutes(lastReading: Date?, now: Date) -> Int? {
+        guard let last = lastReading else { return nil }
+        let age = now.timeIntervalSince(last)
+        return age >= cgmQuietNoticeAfter ? Int(age / 60) : nil
+    }
     /// A logged glucometer value is considered for "now" only within this window.
     static let manualGlucoseWindow: TimeInterval = 4 * 3600
 
@@ -565,11 +577,15 @@ final class AppState: ObservableObject {
             twoHourPredictionMmol: forecastHiddenAsUnreliable || calculations?.forecastReaches(120) == false
                 ? nil : calculations?.twoHourPrediction,
             chartPoints: Array(chart),
-            dataStale: libreDataStale,
-            status: currentReading?.status
+            // Stale for any reason, or silent for 10 minutes: the widgets show dashes too.
+            dataStale: libreDataStale
+                || Self.quietMinutes(lastReading: currentReading?.timestamp, now: Date()) != nil,
+            status: currentReading?.band
         )
         snap.save()
+        QuietDataAlert.update(lastReading: currentReading?.timestamp)
         reloadWidgetTimelines()
+        LiveGlucoseActivity.sync(snap)
         if isAuthenticated {
             Task { await WidgetSession.ensure() }
         }
@@ -621,6 +637,12 @@ final class AppState: ObservableObject {
         }
         // The chat holds its question while the picker is up; release it now if none is coming.
         if !noteIds.isEmpty, pendingSiteNote == nil { siteStepDoneTick += 1 }
+        await refreshCalculations()
+    }
+
+    /// The forecast now uses the new coefficients and carries the verification note.
+    func coefficientsApplied() async {
+        coefficientsAppliedTick += 1
         await refreshCalculations()
     }
 
@@ -777,7 +799,7 @@ final class AppState: ObservableObject {
         return nil
     }
 
-    private static func nightscoutEntriesToChartPoints(_ entries: [BackendAPI.NightscoutEntry]) -> [GlucoseChartPoint] {
+    static func nightscoutEntriesToChartPoints(_ entries: [BackendAPI.NightscoutEntry]) -> [GlucoseChartPoint] {
         entries
             .filter { $0.type == nil || ($0.type?.lowercased() == "sgv") }
             .compactMap { e -> GlucoseChartPoint? in

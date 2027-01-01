@@ -215,18 +215,14 @@ enum BackendAPI {
     /// `bodyWeightKg` scales the Hovorka volume of distribution (VG = 0.16 * kg)
     /// and non-insulin-dependent utilisation (F01 = 0.0097 × kg). Nil -> backend uses population default 70 kg.
     struct COBSettings: Codable {
-        var isf: Double
         var carbHalfLife: Double
         var maxCOBDuration: Double
         var bodyWeightKg: Double? = nil
-        /// Manual ISF override for 05:00-11:00 (mmol/L per unit). Nil = use autotuned `isf`.
-        var isfBreakfast: Double? = nil
-        /// Manual ISF override for 11:00-16:00 (mmol/L per unit). Nil = use autotuned `isf`.
-        var isfLunch: Double? = nil
-        /// Manual ISF override for 16:00-22:00 (mmol/L per unit). Nil = use autotuned `isf`.
-        var isfDinner: Double? = nil
-        /// Manual ISF override for 22:00-05:00 (mmol/L per unit). Nil = use autotuned `isf`.
-        var isfNight: Double? = nil
+        /// ISF (mmol/L per unit) by time of day: 05-11, 11-16, 16-22 and 22-05. There is no all-day value.
+        var isfBreakfast: Double = 1.0
+        var isfLunch: Double = 1.0
+        var isfDinner: Double = 1.0
+        var isfNight: Double = 1.0
         /// Glucose target in mmol/L (4.4-10.0). Nil = not sent, so the backend keeps its stored value (default 5.55).
         var targetGlucoseMmol: Double? = nil
         /// Rescue carbs in grams (5-40). Nil = not sent, so the backend keeps its stored value (default 15).
@@ -245,7 +241,7 @@ enum BackendAPI {
         var gramsPerUnitNight: Double? = nil
 
         enum CodingKeys: String, CodingKey {
-            case isf, carbHalfLife, maxCOBDuration, bodyWeightKg
+            case carbHalfLife, maxCOBDuration, bodyWeightKg
             case isfBreakfast, isfLunch, isfDinner, isfNight
             case targetGlucoseMmol, rescueCarbsG
             case csfBreakfast, csfLunch, csfDinner, csfNight
@@ -254,14 +250,13 @@ enum BackendAPI {
 
         func encode(to encoder: Encoder) throws {
             var c = encoder.container(keyedBy: CodingKeys.self)
-            try c.encode(isf, forKey: .isf)
             try c.encode(carbHalfLife, forKey: .carbHalfLife)
             try c.encode(maxCOBDuration, forKey: .maxCOBDuration)
             try c.encodeIfPresent(bodyWeightKg, forKey: .bodyWeightKg)
-            try c.encodeIfPresent(isfBreakfast, forKey: .isfBreakfast)
-            try c.encodeIfPresent(isfLunch, forKey: .isfLunch)
-            try c.encodeIfPresent(isfDinner, forKey: .isfDinner)
-            try c.encodeIfPresent(isfNight, forKey: .isfNight)
+            try c.encode(isfBreakfast, forKey: .isfBreakfast)
+            try c.encode(isfLunch, forKey: .isfLunch)
+            try c.encode(isfDinner, forKey: .isfDinner)
+            try c.encode(isfNight, forKey: .isfNight)
             try c.encodeIfPresent(targetGlucoseMmol, forKey: .targetGlucoseMmol)
             try c.encodeIfPresent(rescueCarbsG, forKey: .rescueCarbsG)
             try c.encodeIfPresent(csfBreakfast, forKey: .csfBreakfast)
@@ -277,15 +272,10 @@ enum BackendAPI {
             return 10 * isf / csf
         }
 
-        /// The calculated ratio of a window: 10 x (window ISF, else the base ISF) / CSF. Nil without a usable coefficient.
-        static func windowRatio(csf: Double?, windowIsf: Double?, baseIsf: Double) -> Double? {
-            calculatedRatio(isf: windowIsf ?? baseIsf, csf: csf)
-        }
-
         /// Settings ratio row: "x.x", "—" without a ratio, or "x.x — outside 3–30, dosing off" (flagged) when
         /// the backend would refuse to dose with it.
-        static func ratioDisplay(csf: Double?, windowIsf: Double?, baseIsf: Double) -> (text: String, outsideEnvelope: Bool) {
-            guard let ratio = windowRatio(csf: csf, windowIsf: windowIsf, baseIsf: baseIsf) else { return ("—", false) }
+        static func ratioDisplay(csf: Double?, windowIsf: Double) -> (text: String, outsideEnvelope: Bool) {
+            guard let ratio = calculatedRatio(isf: windowIsf, csf: csf) else { return ("—", false) }
             let outside = ratio < 3 - 1e-9 || ratio > 30 + 1e-9
             let text = String(format: "%.1f", ratio)
             return outside ? (text + " — outside 3–30, dosing off", true) : (text, false)
@@ -368,6 +358,8 @@ enum BackendAPI {
         /// How far ahead the forecast goes, because that is as far as it has been right for this user;
         /// 0 when not even 30 min, nil when not limited. The path is already cut to it.
         let forecastHorizonMinutes: Int?
+        /// Set for a few days after new coefficients are accepted; nil from an older backend.
+        let coefficientsVerification: CoefficientsVerification?
 
         /// Whether the forecast goes at least `minutes` ahead.
         func forecastReaches(_ minutes: Int) -> Bool { (forecastHorizonMinutes ?? Int.max) >= minutes }
@@ -419,6 +411,46 @@ enum BackendAPI {
             }
         }
 
+        struct CoefficientsVerification: Decodable, Equatable {
+            let active: Bool
+            let acceptedAt: Date?
+            let verifiedUntil: Date?
+            // Outcome of the check; all nil from an older backend or without a record.
+            /// RUNNING, AWAITING_DECISION, CLOSED_KEPT, CLOSED_RESTORED or CANCELLED.
+            let status: String?
+            /// BETTER, WORSE, SAME or NOT_ENOUGH_DATA.
+            let verdict: String?
+            let hypoTriggered: Bool?
+            let comparedPairs: Int?
+            let errorOldMmol: Double?
+            let errorNewMmol: Double?
+            let hypoBefore: Int?
+            let hypoAfter: Int?
+            let id: UUID?
+
+            enum CodingKeys: String, CodingKey {
+                case active, acceptedAt, verifiedUntil, status, verdict, hypoTriggered, comparedPairs
+                case errorOldMmol, errorNewMmol, hypoBefore, hypoAfter, id
+            }
+
+            init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                active = try c.decode(Bool.self, forKey: .active)
+                // Local wall time without a zone, like `calculatedAt`.
+                acceptedAt = (try? c.decodeIfPresent(String.self, forKey: .acceptedAt)).flatMap { BackendAPI.parseBackendDate($0) }
+                verifiedUntil = (try? c.decodeIfPresent(String.self, forKey: .verifiedUntil)).flatMap { BackendAPI.parseBackendDate($0) }
+                status = try? c.decodeIfPresent(String.self, forKey: .status)
+                verdict = try? c.decodeIfPresent(String.self, forKey: .verdict)
+                hypoTriggered = try? c.decodeIfPresent(Bool.self, forKey: .hypoTriggered)
+                comparedPairs = try? c.decodeIfPresent(Int.self, forKey: .comparedPairs)
+                errorOldMmol = try? c.decodeIfPresent(Double.self, forKey: .errorOldMmol)
+                errorNewMmol = try? c.decodeIfPresent(Double.self, forKey: .errorNewMmol)
+                hypoBefore = try? c.decodeIfPresent(Int.self, forKey: .hypoBefore)
+                hypoAfter = try? c.decodeIfPresent(Int.self, forKey: .hypoAfter)
+                id = try? c.decodeIfPresent(UUID.self, forKey: .id)
+            }
+        }
+
         struct LateProteinRise: Decodable {
             let onsetAt: Date
             let carbEquivalentG: Double
@@ -446,7 +478,7 @@ enum BackendAPI {
             case activeCarbsOnBoard, activeInsulinOnBoard, twoHourPrediction, fourHourPrediction
             case eightHourPrediction
             case predictionTrend, confidence, factors, predictionPath, watch, sickMode, lateProteinRise
-            case forecastReliability, forecastHorizonMinutes
+            case forecastReliability, forecastHorizonMinutes, coefficientsVerification
         }
 
         init(from decoder: Decoder) throws {
@@ -465,6 +497,7 @@ enum BackendAPI {
             lateProteinRise = try? c.decodeIfPresent(LateProteinRise.self, forKey: .lateProteinRise)
             forecastReliability = try? c.decodeIfPresent(ForecastReliability.self, forKey: .forecastReliability)
             forecastHorizonMinutes = try? c.decodeIfPresent(Int.self, forKey: .forecastHorizonMinutes)
+            coefficientsVerification = try? c.decodeIfPresent(CoefficientsVerification.self, forKey: .coefficientsVerification)
         }
 
         private static func decodeFlexible(
@@ -827,7 +860,9 @@ enum BackendAPI {
         guard side > maxSide else { return image }
         let scale = maxSide / side
         let newSize = CGSize(width: image.size.width * scale, height: image.size.height * scale)
-        let renderer = UIGraphicsImageRenderer(size: newSize)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1 // maxSide is pixels, not screen points
+        let renderer = UIGraphicsImageRenderer(size: newSize, format: format)
         return renderer.image { _ in image.draw(in: CGRect(origin: .zero, size: newSize)) }
     }
 
@@ -943,6 +978,11 @@ enum BackendAPI {
         let minWeightedSamples: Double?
         let cadenceDays: Int?
         let nextEligibleAt: Date?
+        /// "verification" or "decision" while an earlier change blocks Apply, "basal_first" while the
+        /// long-acting dose has to be checked; nil from an older backend.
+        let applyBlockedReason: String?
+        /// Names these proposals; sent back on accept so that nothing unseen is applied. Nil from an older backend.
+        let proposalToken: String?
 
         static let introText = "Based on your recent data, we suggest refining ISF and carb coefficients by time of day. Review and apply, or dismiss for a few days."
 
@@ -965,35 +1005,6 @@ enum BackendAPI {
 
             var hasIsfProposal: Bool { hasData && proposedIsf != nil }
             var hasRatioProposal: Bool { ratioHasData == true && proposedCsf != nil }
-
-            /// The card's ISF line: "current → proposed", the current value alone, or nil when there
-            /// is nothing to show. A proposal always shows, since Apply writes it.
-            var isfText: String? {
-                if hasIsfProposal, let prop = proposedIsf {
-                    if let cur = currentIsf { return String(format: "ISF %.2f → %.2f", cur, prop) }
-                    return String(format: "ISF — → %.2f", prop)
-                }
-                if let cur = currentIsf { return String(format: "ISF %.2f", cur) }
-                return nil
-            }
-
-            /// The card's carb-ratio line, like `isfText`. With no single ratio set the backend sends
-            /// no current value; the proposal still shows, since Apply writes it.
-            var ratioText: String? {
-                if hasRatioProposal, let prop = proposedCsf {
-                    if let cur = currentCsf { return String(format: "Carb coefficient %.2f → %.2f", cur, prop) }
-                    return String(format: "Carb coefficient — → %.2f", prop)
-                }
-                if let cur = currentCsf { return String(format: "Carb coefficient %.2f", cur) }
-                return nil
-            }
-
-            /// "Carb ratio x → y g/U" when Apply changes the calculated ratio; nil when it stays the same.
-            var ratioChangeText: String? {
-                guard let cur = currentGramsPerUnit, let imp = impliedGramsPerUnit else { return nil }
-                let a = String(format: "%.1f", cur), b = String(format: "%.1f", imp)
-                return a == b ? nil : "Carb ratio \(a) → \(b) g/U"
-            }
 
             var displayName: String {
                 switch mealWindow {
@@ -1032,12 +1043,14 @@ enum BackendAPI {
 
     struct AcceptSuggestionBody: Encodable {
         let includeRatios: Bool
+        let proposalToken: String?
     }
 
-    static func acceptIsfMealWindowSuggestion(includeRatios: Bool = true) async throws {
+    /// `proposalToken` is the one of the suggestion on screen. 409 when it changed since or may not be applied now.
+    static func acceptIsfMealWindowSuggestion(includeRatios: Bool = true, proposalToken: String?) async throws {
         try await performWithRefresh {
             var req = try authorizedRequest(path: "/api/isf/meal-windows/suggestion/accept", method: "POST")
-            req.httpBody = try JSONEncoder().encode(AcceptSuggestionBody(includeRatios: includeRatios))
+            req.httpBody = try JSONEncoder().encode(AcceptSuggestionBody(includeRatios: includeRatios, proposalToken: proposalToken))
             let (data, resp) = try await URLSession.shared.data(for: req)
             try checkStatus(resp, data: data)
         }
@@ -1046,6 +1059,93 @@ enum BackendAPI {
     static func dismissIsfMealWindowSuggestion() async throws {
         try await performWithRefresh {
             let req = try authorizedRequest(path: "/api/isf/meal-windows/suggestion/dismiss", method: "POST")
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            try checkStatus(resp, data: data)
+        }
+    }
+
+    /// Why the server refused with 409, in its own words; nil for any other error.
+    static func conflictReason(_ error: Error) -> String? {
+        guard case GlucoseMonitorAPI.APIError.httpStatus(409, let body) = error else { return nil }
+        return MealPlanRules.serverMessage(body) ?? "This suggestion has changed. Please check it again."
+    }
+
+    // MARK: - Long-acting insulin suggestion
+
+    /// Advice on the long-acting dose from the last clean nights. Only advice: the app never changes a dose.
+    struct BasalSuggestion: Decodable, Equatable {
+        /// Whether to show the card now; false for 3 days after an answer.
+        let show: Bool
+        /// "BASAL" while the long-acting dose comes before the coefficients, else "COEFFICIENTS".
+        let stage: String?
+        /// How many of the latest clean nights agree, 0-3.
+        let cleanNights: Int?
+        /// Why recent nights did not count.
+        let blockers: [String]?
+        /// "FLAT", "RISING" or "FALLING" once three nights agree.
+        let verdict: String?
+        /// Nil without a dose, or when it is logged as several injections.
+        let currentUnits: Double?
+        /// Nil when there is no dose to suggest, whatever the verdict.
+        let proposedUnits: Int?
+        /// The latest clean nights, newest first.
+        let nights: [Night]?
+
+        struct Night: Decodable, Equatable, Identifiable {
+            /// The evening the night began on, "yyyy-MM-dd".
+            let date: String
+            let verdict: String
+            let startMmol: Double
+            let endMmol: Double
+            let hours: Double
+
+            var id: String { date }
+        }
+    }
+
+    /// 404 while the feature is off or the backend is older.
+    static func fetchBasalSuggestion() async throws -> BasalSuggestion {
+        try await performWithRefresh {
+            let req = try authorizedRequest(path: "/api/basal/suggestion")
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            try checkStatus(resp, data: data)
+            return try GlucoseMonitorAPI.jsonDecoder().decode(BasalSuggestion.self, from: data)
+        }
+    }
+
+    /// Records that the user has taken note of the suggested dose. 409 when none is shown.
+    static func acceptBasalSuggestion() async throws {
+        try await answerBasalSuggestion("accept")
+    }
+
+    /// Hides the card for 3 days. 409 when it is not shown.
+    static func dismissBasalSuggestion() async throws {
+        try await answerBasalSuggestion("dismiss")
+    }
+
+    private static func answerBasalSuggestion(_ answer: String) async throws {
+        try await performWithRefresh {
+            let req = try authorizedRequest(path: "/api/basal/suggestion/\(answer)", method: "POST")
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            try checkStatus(resp, data: data)
+        }
+    }
+
+    // MARK: - Coefficient verification
+
+    /// Puts back the coefficients used before the checked change. 409 when nothing awaits a decision.
+    static func restoreCoefficients() async throws {
+        try await answerVerification("restore")
+    }
+
+    /// Keeps the checked coefficients. 409 when nothing awaits a decision.
+    static func keepCoefficients() async throws {
+        try await answerVerification("keep")
+    }
+
+    private static func answerVerification(_ answer: String) async throws {
+        try await performWithRefresh {
+            let req = try authorizedRequest(path: "/api/isf/meal-windows/verification/\(answer)", method: "POST")
             let (data, resp) = try await URLSession.shared.data(for: req)
             try checkStatus(resp, data: data)
         }
@@ -1482,12 +1582,7 @@ enum BackendAPI {
 
     static func glucoseStatus(_ value: Double?, unit: String?) -> String {
         guard let v = value else { return "unknown" }
-        let mgdl = GlucoseUnit.isMmol(unit) ? GlucoseUnit.mmolToMgdl(v) : v
-        switch mgdl {
-        case ..<54: return "critical"
-        case ..<70: return "low"
-        case ...180: return "normal"
-        default: return "high"
-        }
+        // Nightscout sgv is mg/dL unless the unit says mmol.
+        return GlucoseBand.status(mmol: GlucoseUnit.isMmol(unit) ? v : GlucoseUnit.mgdlToMmol(v))
     }
 }

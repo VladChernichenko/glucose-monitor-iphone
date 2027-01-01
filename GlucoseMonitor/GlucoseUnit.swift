@@ -46,3 +46,46 @@ enum AppFlavor {
     static let header = "X-App-Flavor"
     static let diaryValue = "appstore"
 }
+
+/// The one set of glucose bands for the phone badge, the watch, the widgets and the Live Activity,
+/// in mmol/L (the international consensus ranges: <3.0 level 2 low, <3.9 low, 3.9-10.0 in range,
+/// >10.0 high, >13.9 level 2 high).
+///
+/// Before this, "critical" meant below 54 mg/dL (3.0) on the phone's Nightscout path but 13.9 and
+/// above on the watch, the widgets and the backend's Libre status, so the same word could mean an
+/// urgent low on one screen and a high on another. An urgent low and a very high now have names
+/// of their own, and the backend's status string is no longer trusted for the badge.
+enum GlucoseBand {
+    static let urgentLow = "urgent_low"
+    static let low = "low"
+    static let normal = "normal"
+    static let high = "high"
+    static let veryHigh = "very_high"
+
+    static func status(mmol: Double) -> String {
+        if mmol < 3.0 { return urgentLow }
+        if mmol < 3.9 { return low }
+        if mmol < 10.0 { return normal }
+        if mmol < 13.9 { return high }
+        return veryHigh
+    }
+
+    /// Band for a value in `unit` (unknown or nil units are mmol/L, as `GlucoseUnit.toMmol`).
+    static func status(value: Double?, unit: String?) -> String? {
+        value.map { status(mmol: GlucoseUnit.toMmol($0, unit: unit)) }
+    }
+
+    /// The badge word for a band. Nil for an unknown status. A "critical" saved by an older build
+    /// keeps its old word until the next reading replaces it.
+    static func label(_ status: String?) -> String? {
+        switch status?.lowercased() {
+        case urgentLow: return "Urgent low"
+        case low: return "Low"
+        case normal: return "Normal"
+        case high: return "High"
+        case veryHigh: return "Very high"
+        case "critical": return "Critical"
+        default: return nil
+        }
+    }
+}

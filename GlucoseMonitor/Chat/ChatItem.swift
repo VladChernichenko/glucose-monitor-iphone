@@ -117,6 +117,13 @@ enum ChatFormatting {
         return result
     }
 
+    /// The chat shows what was logged, not a forecast: drops the ", lowest 7 in the next 4 h" clause the backend
+    /// appends ("Logged 3 U. IOB 5 U, lowest 7 in the next 4 h." becomes "Logged 3 U. IOB 5 U.").
+    static func withoutForecast(_ summary: String) -> String {
+        summary.replacingOccurrences(of: #",?\s*(lowest|минимум)\s+\d+(?:[.,]\d+)?[^.]*(?=\.|$)"#, with: "",
+                                     options: [.regularExpression, .caseInsensitive])
+    }
+
     /// Mirrors the backend's `AssistantService.fmt`: one decimal, whole numbers without ".0".
     static func backendNumber(_ v: Double) -> String {
         let r = (v * 10).rounded() / 10
