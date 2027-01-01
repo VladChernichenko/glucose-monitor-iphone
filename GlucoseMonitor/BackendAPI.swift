@@ -153,6 +153,16 @@ enum BackendAPI {
         var activityType: String? = nil
         var intensity: String? = nil
         var durationMin: Int? = nil
+
+        /// Sends the unit-bearing names (grams, units, mmol/L), which the backend accepts next to the old ones.
+        enum CodingKeys: String, CodingKey {
+            case timestamp
+            case carbs = "carbsGrams"
+            case insulin = "insulinUnits"
+            case meal, comment
+            case glucoseValue = "glucoseMmolL"
+            case absorptionMode, nutritionProfile, type, activityType, intensity, durationMin
+        }
     }
 
     struct UpdateNoteBody: Encodable {
@@ -171,6 +181,16 @@ enum BackendAPI {
         var durationMin: Int? = nil
         /// Injection site code; nil leaves the stored site unchanged.
         var siteZone: String? = nil
+
+        /// Sends the unit-bearing names (grams, units, mmol/L), which the backend accepts next to the old ones.
+        enum CodingKeys: String, CodingKey {
+            case timestamp
+            case carbs = "carbsGrams"
+            case insulin = "insulinUnits"
+            case meal, comment
+            case glucoseValue = "glucoseMmolL"
+            case absorptionMode, type, nutritionProfile, activityType, intensity, durationMin, siteZone
+        }
     }
 
     /// A detected hypoglycaemia window prompting the user to log a fast-acting rescue carb.
@@ -241,7 +261,11 @@ enum BackendAPI {
         var gramsPerUnitNight: Double? = nil
 
         enum CodingKeys: String, CodingKey {
-            case carbHalfLife, maxCOBDuration, bodyWeightKg
+            /// Old names, still read from a backend that doesn't send the new ones.
+            case carbHalfLife, maxCOBDuration
+            /// Unit-bearing names: sent, and read first.
+            case carbHalfLifeMinutes, maxCobDurationMinutes
+            case bodyWeightKg
             case isfBreakfast, isfLunch, isfDinner, isfNight
             case targetGlucoseMmol, rescueCarbsG
             case csfBreakfast, csfLunch, csfDinner, csfNight
@@ -250,8 +274,8 @@ enum BackendAPI {
 
         func encode(to encoder: Encoder) throws {
             var c = encoder.container(keyedBy: CodingKeys.self)
-            try c.encode(carbHalfLife, forKey: .carbHalfLife)
-            try c.encode(maxCOBDuration, forKey: .maxCOBDuration)
+            try c.encode(carbHalfLife, forKey: .carbHalfLifeMinutes)
+            try c.encode(maxCOBDuration, forKey: .maxCobDurationMinutes)
             try c.encodeIfPresent(bodyWeightKg, forKey: .bodyWeightKg)
             try c.encode(isfBreakfast, forKey: .isfBreakfast)
             try c.encode(isfLunch, forKey: .isfLunch)
@@ -1583,5 +1607,64 @@ enum BackendAPI {
         guard let v = value else { return "unknown" }
         // Nightscout sgv is mg/dL unless the unit says mmol.
         return GlucoseBand.status(mmol: GlucoseUnit.isMmol(unit) ? v : GlucoseUnit.mgdlToMmol(v))
+    }
+}
+
+// MARK: - Unit-bearing field names
+//
+// The backend now sends carbsGrams, insulinUnits, glucoseMmolL, carbHalfLifeMinutes and maxCobDurationMinutes next to the
+// old carbs, insulin, glucoseValue, carbHalfLife and maxCOBDuration. The app reads the new names first and falls back
+// to the old ones, so it works with a backend on either side of the rename. The decoders live in extensions so the
+// memberwise initialisers stay.
+
+extension BackendAPI.GlucoseNote {
+    private enum NoteKeys: String, CodingKey {
+        case id, timestamp, carbs, carbsGrams, insulin, insulinUnits, meal, comment, glucoseValue, glucoseMmolL
+        case absorptionMode, nutritionProfile, type, photoUrl, activityType, intensity, durationMin, siteZone
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: NoteKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        timestamp = try c.decodeIfPresent(Date.self, forKey: .timestamp)
+        carbs = try c.decodeIfPresent(Double.self, forKey: .carbsGrams) ?? c.decode(Double.self, forKey: .carbs)
+        insulin = try c.decodeIfPresent(Double.self, forKey: .insulinUnits) ?? c.decode(Double.self, forKey: .insulin)
+        meal = try c.decode(String.self, forKey: .meal)
+        comment = try c.decodeIfPresent(String.self, forKey: .comment)
+        glucoseValue = try c.decodeIfPresent(Double.self, forKey: .glucoseMmolL)
+            ?? c.decodeIfPresent(Double.self, forKey: .glucoseValue)
+        absorptionMode = try c.decodeIfPresent(String.self, forKey: .absorptionMode)
+        nutritionProfile = try c.decodeIfPresent(String.self, forKey: .nutritionProfile)
+        type = try c.decodeIfPresent(String.self, forKey: .type)
+        photoUrl = try c.decodeIfPresent(String.self, forKey: .photoUrl)
+        activityType = try c.decodeIfPresent(String.self, forKey: .activityType)
+        intensity = try c.decodeIfPresent(String.self, forKey: .intensity)
+        durationMin = try c.decodeIfPresent(Int.self, forKey: .durationMin)
+        siteZone = try c.decodeIfPresent(String.self, forKey: .siteZone)
+    }
+}
+
+extension BackendAPI.COBSettings {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        carbHalfLife = try c.decodeIfPresent(Double.self, forKey: .carbHalfLifeMinutes)
+            ?? c.decode(Double.self, forKey: .carbHalfLife)
+        maxCOBDuration = try c.decodeIfPresent(Double.self, forKey: .maxCobDurationMinutes)
+            ?? c.decode(Double.self, forKey: .maxCOBDuration)
+        bodyWeightKg = try c.decodeIfPresent(Double.self, forKey: .bodyWeightKg)
+        isfBreakfast = try c.decodeIfPresent(Double.self, forKey: .isfBreakfast) ?? 1.0
+        isfLunch = try c.decodeIfPresent(Double.self, forKey: .isfLunch) ?? 1.0
+        isfDinner = try c.decodeIfPresent(Double.self, forKey: .isfDinner) ?? 1.0
+        isfNight = try c.decodeIfPresent(Double.self, forKey: .isfNight) ?? 1.0
+        targetGlucoseMmol = try c.decodeIfPresent(Double.self, forKey: .targetGlucoseMmol)
+        rescueCarbsG = try c.decodeIfPresent(Int.self, forKey: .rescueCarbsG)
+        csfBreakfast = try c.decodeIfPresent(Double.self, forKey: .csfBreakfast)
+        csfLunch = try c.decodeIfPresent(Double.self, forKey: .csfLunch)
+        csfDinner = try c.decodeIfPresent(Double.self, forKey: .csfDinner)
+        csfNight = try c.decodeIfPresent(Double.self, forKey: .csfNight)
+        gramsPerUnitBreakfast = try c.decodeIfPresent(Double.self, forKey: .gramsPerUnitBreakfast)
+        gramsPerUnitLunch = try c.decodeIfPresent(Double.self, forKey: .gramsPerUnitLunch)
+        gramsPerUnitDinner = try c.decodeIfPresent(Double.self, forKey: .gramsPerUnitDinner)
+        gramsPerUnitNight = try c.decodeIfPresent(Double.self, forKey: .gramsPerUnitNight)
     }
 }

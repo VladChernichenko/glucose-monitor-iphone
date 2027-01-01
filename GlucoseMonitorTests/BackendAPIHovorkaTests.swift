@@ -634,3 +634,81 @@ final class BackendAPIHovorkaTests: XCTestCase {
             "a failed refresh after a successful load still shows the user's own values")
     }
 }
+
+/// Field names with units: the app sends the new names and reads the new ones first, with the old ones as a
+/// fallback, so it works against a backend on either side of the rename.
+final class UnitFieldNamesTests: XCTestCase {
+
+    private let decoder = GlucoseMonitorAPI.jsonDecoder()
+
+    func testCOBSettings_encode_sendsUnitBearingNamesOnly() throws {
+        let settings = BackendAPI.COBSettings(carbHalfLife: 45, maxCOBDuration: 240)
+        let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(settings)) as! [String: Any]
+        XCTAssertEqual((json["carbHalfLifeMinutes"] as? Double) ?? 0, 45, accuracy: 0.001)
+        XCTAssertEqual((json["maxCobDurationMinutes"] as? Double) ?? 0, 240, accuracy: 0.001)
+        XCTAssertNil(json["carbHalfLife"])
+        XCTAssertNil(json["maxCOBDuration"])
+    }
+
+    func testCOBSettings_decode_prefersNewNames() throws {
+        let json = """
+        { "isfBreakfast": 2.2, "isfLunch": 2.2, "isfDinner": 2.2, "isfNight": 2.2,
+          "carbHalfLife": 45, "carbHalfLifeMinutes": 50, "maxCOBDuration": 240, "maxCobDurationMinutes": 180 }
+        """.data(using: .utf8)!
+        let s = try decoder.decode(BackendAPI.COBSettings.self, from: json)
+        XCTAssertEqual(s.carbHalfLife, 50, accuracy: 0.001)
+        XCTAssertEqual(s.maxCOBDuration, 180, accuracy: 0.001)
+    }
+
+    func testCOBSettings_decode_fallsBackToOldNames() throws {
+        let json = """
+        { "isfBreakfast": 2.2, "isfLunch": 2.2, "isfDinner": 2.2, "isfNight": 2.2,
+          "carbHalfLife": 45, "maxCOBDuration": 240 }
+        """.data(using: .utf8)!
+        let s = try decoder.decode(BackendAPI.COBSettings.self, from: json)
+        XCTAssertEqual(s.carbHalfLife, 45, accuracy: 0.001)
+        XCTAssertEqual(s.maxCOBDuration, 240, accuracy: 0.001)
+    }
+
+    func testNote_decode_prefersNewNames() throws {
+        let json = #"{"id":"n1","timestamp":"2027-01-01T12:00:00","carbs":1,"carbsGrams":40,"insulin":1,"insulinUnits":4,"meal":"Lunch","glucoseValue":1,"glucoseMmolL":7.5}"#
+        let note = try decoder.decode(BackendAPI.GlucoseNote.self, from: Data(json.utf8))
+        XCTAssertEqual(note.carbs, 40, accuracy: 0.001)
+        XCTAssertEqual(note.insulin, 4, accuracy: 0.001)
+        XCTAssertEqual(note.glucoseValue ?? 0, 7.5, accuracy: 0.001)
+    }
+
+    func testNote_decode_fallsBackToOldNames() throws {
+        let json = #"{"id":"n1","timestamp":"2027-01-01T12:00:00","carbs":40,"insulin":4,"meal":"Lunch","glucoseValue":7.5,"type":"normal","siteZone":"abd_ul"}"#
+        let note = try decoder.decode(BackendAPI.GlucoseNote.self, from: Data(json.utf8))
+        XCTAssertEqual(note.carbs, 40, accuracy: 0.001)
+        XCTAssertEqual(note.insulin, 4, accuracy: 0.001)
+        XCTAssertEqual(note.glucoseValue ?? 0, 7.5, accuracy: 0.001)
+        XCTAssertEqual(note.type, "normal")
+        XCTAssertEqual(note.siteZone, "abd_ul")
+        XCTAssertNotNil(note.timestamp)
+    }
+
+    func testNoteInput_encode_sendsUnitBearingNames() throws {
+        let input = BackendAPI.NoteInput(timestamp: "2027-01-01T12:00:00", carbs: 40, insulin: 4, meal: "Lunch",
+                                         comment: nil, glucoseValue: 7.5, absorptionMode: nil, nutritionProfile: nil)
+        let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(input)) as! [String: Any]
+        XCTAssertEqual((json["carbsGrams"] as? Double) ?? 0, 40, accuracy: 0.001)
+        XCTAssertEqual((json["insulinUnits"] as? Double) ?? 0, 4, accuracy: 0.001)
+        XCTAssertEqual((json["glucoseMmolL"] as? Double) ?? 0, 7.5, accuracy: 0.001)
+        XCTAssertNil(json["carbs"])
+        XCTAssertNil(json["insulin"])
+        XCTAssertNil(json["glucoseValue"])
+    }
+
+    func testUpdateNoteBody_encode_sendsUnitBearingNames() throws {
+        var body = BackendAPI.UpdateNoteBody()
+        body.carbs = 12
+        body.insulin = 1.5
+        let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(body)) as! [String: Any]
+        XCTAssertEqual((json["carbsGrams"] as? Double) ?? 0, 12, accuracy: 0.001)
+        XCTAssertEqual((json["insulinUnits"] as? Double) ?? 0, 1.5, accuracy: 0.001)
+        XCTAssertNil(json["carbs"])
+        XCTAssertNil(json["glucoseMmolL"], "nil stays omitted so the backend leaves the value unchanged")
+    }
+}
