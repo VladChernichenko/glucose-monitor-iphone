@@ -8,7 +8,7 @@ struct ChatOverlayView: View {
     var onMealLogged: (() -> Void)? = nil
     /// Bumped by the tab container when Chat is opened, to scroll to the latest message.
     var scrollToBottomTick: Int = 0
-    /// Set by the Dashboard's quick note bar: focus the field or start a photo once Chat is open.
+    /// Set by the Dashboard's input row: focus the field or start a photo once Chat is open.
     var composeRequest: ChatComposeRequest? = nil
 
     @State private var draft = ""
@@ -68,7 +68,6 @@ struct ChatOverlayView: View {
                 switch request.kind {
                 case .write: inputFocused = true
                 case .photo: pickFoodPhoto(second: false)
-                case .camera: openFoodCamera()
                 }
             }
         }
@@ -302,22 +301,22 @@ struct ChatOverlayView: View {
         !model.isSending && (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || photo != nil)
     }
 
-    /// One compact rounded bar: "+" for a photo (camera or library), the field, a direct camera button
-    /// while nothing is typed, and the round send button. Text alone or a photo (with text) both work.
+    /// Camera, a bordered field and the send button on one flat bar.
     private var inputArea: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            photoPreview
-            CompactNoteBar(disabled: model.isSending,
-                           onAddPhoto: { pickFoodPhoto(second: false) },
-                           onCamera: cameraShortcut,
-                           onSend: send,
-                           canSend: canSend) {
-                draftField
+        VStack(spacing: 0) {
+            Divider()
+            VStack(alignment: .leading, spacing: 8) {
+                photoPreview
+                ChatInputRow(disabled: model.isSending,
+                             onCamera: { pickFoodPhoto(second: false) },
+                             onSend: send,
+                             canSend: canSend) {
+                    draftField
+                }
             }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
         }
-        .padding(.horizontal, 12)
-        .padding(.top, 6)
-        .padding(.bottom, 8)
         .background(DashboardTheme.background)
     }
 
@@ -366,7 +365,7 @@ struct ChatOverlayView: View {
     }
 
     private var draftField: some View {
-        TextField("New note", text: $draft, axis: .vertical)
+        TextField(ChatInputRow<EmptyView>.placeholder, text: $draft, axis: .vertical)
             .lineLimit(1...4)
             .focused($inputFocused)
             .keyboardHideAccessory()
@@ -388,18 +387,6 @@ struct ChatOverlayView: View {
             onLibrary: { showFoodLibrary = true })
     }
 
-    /// The direct camera button shows only while nothing is typed or attached, like a mic next to an empty field.
-    private var cameraShortcut: (() -> Void)? {
-        guard draft.isEmpty, photo == nil else { return nil }
-        return { openFoodCamera() }
-    }
-
-    /// Straight to the camera, skipping the camera-or-library choice.
-    private func openFoodCamera() {
-        capturingSecond = false
-        FoodCameraAuth.requestAndRun { showFoodCamera = true }
-    }
-
     private func send() {
         guard canSend else { return }
         let text = draft
@@ -413,71 +400,54 @@ struct ChatOverlayView: View {
     }
 }
 
-/// What the Dashboard's quick note bar asked Chat to do when it opens. A new id each tap, so the same
-/// kind twice in a row still fires.
+/// What the Dashboard's input row asked Chat to do when it opens. A new id each tap, so the same kind
+/// twice in a row still fires.
 struct ChatComposeRequest: Equatable {
-    enum Kind { case write, photo, camera }
+    enum Kind { case write, photo }
     let kind: Kind
     let id = UUID()
 }
 
-/// Compact note entry in one rounded bar: "+" (photo from camera or library) on the left, the field in
-/// the middle, round buttons on the right. The chat composer and the Dashboard shortcut both use it.
-struct CompactNoteBar<Field: View>: View {
+/// The chat's input row: camera, a bordered field and (when given) the send button. The Chat tab and
+/// the Dashboard both show it, so a note can be started from either.
+struct ChatInputRow<Field: View>: View {
+    static var placeholder: String { "Write or add a photo…" }
+
     var disabled = false
-    let onAddPhoto: () -> Void
-    /// Direct camera button; hidden when nil.
-    var onCamera: (() -> Void)? = nil
-    /// Round send button; hidden when nil.
+    let onCamera: () -> Void
+    /// Send button; hidden when nil.
     var onSend: (() -> Void)? = nil
     var canSend = false
     @ViewBuilder let field: () -> Field
 
-    private static let buttonSize: CGFloat = 40
-
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 25, style: .continuous)
-        HStack(alignment: .bottom, spacing: 2) {
-            Button(action: onAddPhoto) {
-                Image(systemName: "plus")
-                    .font(.system(size: 22, weight: .regular))
-                    .foregroundStyle(.primary)
-                    .frame(width: Self.buttonSize, height: Self.buttonSize)
-                    .contentShape(Rectangle())
+        HStack(alignment: .bottom, spacing: 10) {
+            Button(action: onCamera) {
+                Image(systemName: "camera")
+                    .font(.title2)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 40, height: 40)
             }
             .buttonStyle(.plain)
             .disabled(disabled)
-            .accessibilityLabel("Add a photo")
+            .accessibilityLabel("Scan food or add a photo")
             field()
-                .frame(maxWidth: .infinity, minHeight: Self.buttonSize, alignment: .leading)
-                .padding(.horizontal, 4)
-            if let onCamera {
-                Button(action: onCamera) {
-                    Image(systemName: "camera")
-                        .font(.system(size: 19))
-                        .foregroundStyle(.secondary)
-                        .frame(width: Self.buttonSize, height: Self.buttonSize)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .disabled(disabled)
-                .accessibilityLabel("Take a photo of food")
-            }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+                .background(DashboardTheme.bubble, in: RoundedRectangle(cornerRadius: 20))
+                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.secondary.opacity(0.3)))
             if let onSend {
                 Button(action: onSend) {
-                    Image(systemName: "arrow.up")
-                        .font(.system(size: 17, weight: .bold))
-                        .foregroundStyle(canSend ? Color(UIColor.systemBackground) : Color.secondary)
-                        .frame(width: Self.buttonSize, height: Self.buttonSize)
-                        .background(canSend ? Color.primary : Color.secondary.opacity(0.18), in: Circle())
+                    Image(systemName: "paperplane.fill")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(canSend ? Color.black : Color.secondary)
+                        .frame(width: 40, height: 40)
+                        .background(canSend ? DashboardTheme.line : Color.secondary.opacity(0.18), in: Circle())
                 }
                 .buttonStyle(.plain)
                 .disabled(!canSend)
                 .accessibilityLabel("Send")
             }
         }
-        .padding(5)
-        .background(DashboardTheme.bubble, in: shape)
-        .overlay(shape.stroke(DashboardTheme.border))
     }
 }

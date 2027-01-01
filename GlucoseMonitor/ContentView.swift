@@ -32,7 +32,7 @@ struct ContentView: View {
     @State private var chatScrollBottomTick = 0
     /// Bumped when Settings is opened to scroll it to the top.
     @State private var settingsScrollTopTick = 0
-    /// Last tap on the Dashboard's quick note bar; Chat focuses its field or starts a photo for it.
+    /// Last tap on the Dashboard's input row; Chat focuses its field or starts a photo for it.
     @State private var chatComposeRequest: ChatComposeRequest?
 
     var body: some View {
@@ -208,7 +208,7 @@ extension ContentView {
     fileprivate func page(_ index: Int) -> some View {
         switch index {
         case Self.dashboardTab:
-            DashboardView(selectedTab: $selectedTab, scrollTopTick: $dashboardScrollTopTick, onQuickNote: { kind in
+            DashboardView(selectedTab: $selectedTab, scrollTopTick: $dashboardScrollTopTick, onCompose: { kind in
                 chatComposeRequest = ChatComposeRequest(kind: kind)
                 withAnimation(.tabSwipe) { selectedTab = Self.chatTab }
             })
@@ -466,8 +466,8 @@ struct DashboardView: View {
     @EnvironmentObject var appState: AppState
     @Binding var selectedTab: Int
     @Binding var scrollTopTick: Int
-    /// Quick note bar tapped: open Chat and write, pick a photo, or go straight to the camera.
-    var onQuickNote: (ChatComposeRequest.Kind) -> Void = { _ in }
+    /// The input row was tapped: open Chat ready to type (field) or to add a photo (camera).
+    var onCompose: (ChatComposeRequest.Kind) -> Void = { _ in }
     @State private var selectedGlycemicEvent: BackendAPI.GlycemicEvent?
     @State private var showExtendedForecast = false
     @State private var showLongActing = false
@@ -539,9 +539,9 @@ struct DashboardView: View {
                     }
                 }
             }
-            // Pinned just above the tab bar, so a new note is one tap away while reading the dashboard.
+            // The chat's input row, pinned just above the tab bar: a new note is one tap away.
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if appState.isAuthenticated { quickNoteBar }
+                if appState.isAuthenticated { chatInputShortcut }
             }
             .reservesTabBarSpace()
             .background(DashboardTheme.background.ignoresSafeArea())
@@ -1401,34 +1401,28 @@ struct DashboardView: View {
 
 }
 
-// MARK: - Quick note bar (dashboard)
+// MARK: - Chat input row (dashboard)
 
 extension DashboardView {
-    /// The chat's compact note bar as a shortcut: the field opens Chat ready to type, "+" asks camera or
-    /// library, the camera button goes straight to the camera. The note itself is written in Chat.
-    var quickNoteBar: some View {
-        CompactNoteBar(onAddPhoto: { onQuickNote(.photo) },
-                       onCamera: { onQuickNote(.camera) }) {
-            Button { onQuickNote(.write) } label: {
-                Text("New note")
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
-                    .contentShape(Rectangle())
+    /// Same camera and field as on the Chat tab. The note is written in Chat, so a tap opens it:
+    /// the field with the keyboard up, the camera with the camera-or-library choice.
+    var chatInputShortcut: some View {
+        VStack(spacing: 0) {
+            Divider()
+            ChatInputRow(onCamera: { onCompose(.photo) }) {
+                Button { onCompose(.write) } label: {
+                    Text(ChatInputRow<EmptyView>.placeholder)
+                        .foregroundStyle(Color(UIColor.placeholderText))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Opens the chat to write a note")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("New note")
-            .accessibilityHint("Opens the chat to write a note")
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 8)
-        .padding(.bottom, 6)
-        // Cards scrolled under the bar fade out instead of showing beside it.
-        .background {
-            LinearGradient(stops: [.init(color: DashboardTheme.background.opacity(0), location: 0),
-                                   .init(color: DashboardTheme.background, location: 0.5)],
-                           startPoint: .top, endPoint: .bottom)
-                .allowsHitTesting(false)
-        }
+        .background(DashboardTheme.background)
     }
 }
 
