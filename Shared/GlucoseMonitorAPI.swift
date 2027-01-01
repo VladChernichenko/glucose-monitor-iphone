@@ -353,7 +353,9 @@ public enum GlucoseMonitorAPI {
             case .httpStatus(let code, let body):
                 // The server's own reason, never a raw JSON or HTML body.
                 guard let message = GlucoseMonitorAPI.errorMessage(fromBody: body) else { return "Server error (\(code))." }
-                return "Server error (\(code)): \(message)"
+                // A rejected request (4xx) is worded for the user, so it is shown as it is; a server
+                // failure keeps its code.
+                return (400..<500).contains(code) ? message : "Server error (\(code)): \(message)"
             case .decoding(let err):
                 return "Could not read response: \(err.localizedDescription)"
             }

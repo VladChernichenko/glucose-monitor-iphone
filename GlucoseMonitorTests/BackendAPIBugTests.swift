@@ -405,12 +405,15 @@ final class AssistantPhotoSizeTests: XCTestCase {
 
     func testHTTPErrorDescriptionShowsTheMessageNotTheBody() {
         let json = GlucoseMonitorAPI.APIError.httpStatus(400, #"{"status":400,"error":"Bad Request","message":"Invalid insulin code"}"#)
-        XCTAssertEqual(json.errorDescription, "Server error (400): Invalid insulin code")
+        XCTAssertEqual(json.errorDescription, "Invalid insulin code")
         XCTAssertEqual(GlucoseMonitorAPI.APIError.httpStatus(400, "Invalid insulin code").errorDescription,
-                       "Server error (400): Invalid insulin code")
+                       "Invalid insulin code")
         XCTAssertEqual(GlucoseMonitorAPI.APIError.httpStatus(502, "<html>Bad Gateway</html>").errorDescription,
                        "Server error (502).")
         XCTAssertEqual(GlucoseMonitorAPI.APIError.httpStatus(500, nil).errorDescription, "Server error (500).")
+        // A server failure keeps its code next to the reason.
+        XCTAssertEqual(GlucoseMonitorAPI.APIError.httpStatus(500, #"{"message":"Could not save"}"#).errorDescription,
+                       "Server error (500): Could not save")
     }
 
     func testMealPlanServerMessageUsesTheSharedHelper() {
