@@ -31,7 +31,6 @@
 		700000000000000000000016 /* GlucoseMonitorAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000003 /* GlucoseMonitorAPI.swift */; };
 		700000000000000000000017 /* ClientVersion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60000000000000000000000E /* ClientVersion.swift */; };
 		700000000000000000000018 /* LockScreenWidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000011 /* LockScreenWidgetSnapshot.swift */; };
-		700000000000000000000024 /* SceneKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 600000000000000000000024 /* SceneKit.framework */; };
 		700000000000000000000040 /* TestHelpers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000041 /* TestHelpers.swift */; };
 		700000000000000000000041 /* AppStateBugTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000042 /* AppStateBugTests.swift */; };
 		700000000000000000000042 /* BackendAPIBugTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000043 /* BackendAPIBugTests.swift */; };
@@ -86,7 +85,6 @@
 		700000000000000000000F10 /* LongActingScheduleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000F10 /* LongActingScheduleTests.swift */; };
 		700000000000000000000050 /* GlucoseUnit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000050 /* GlucoseUnit.swift */; };
 		700000000000000000000051 /* GlucoseUnit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000050 /* GlucoseUnit.swift */; };
-		F5A182502FCC699A001AB224 /* BedsideModeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5A1824D2FCC699A001AB224 /* BedsideModeView.swift */; };
 		F5B001012FCC7001001AB224 /* DashboardCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5B001002FCC7001001AB224 /* DashboardCache.swift */; };
 		F5B002022FCC7002001AB224 /* BackgroundRefreshService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5B002012FCC7002001AB224 /* BackgroundRefreshService.swift */; };
 		F5D8332A2FCC1CA30027C6BB /* SignInView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5D833292FCC1CA30027C6BB /* SignInView.swift */; };
@@ -164,6 +162,10 @@
 		C00000000000000000000019 /* GlanceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6000000000000000000000B /* GlanceStore.swift */; };
 		C0000000000000000000000E /* GlucoseMonitorWatchComplication.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C00000000000000000000001 /* GlucoseMonitorWatchComplication.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		700000000000000000000070 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 600000000000000000000070 /* Assets.xcassets */; };
+		7000000000000000000000F1 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 6000000000000000000000F1 /* PrivacyInfo.xcprivacy */; };
+		7000000000000000000000F2 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 6000000000000000000000F1 /* PrivacyInfo.xcprivacy */; };
+		7000000000000000000000F3 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 6000000000000000000000F1 /* PrivacyInfo.xcprivacy */; };
+		7000000000000000000000F4 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 6000000000000000000000F1 /* PrivacyInfo.xcprivacy */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -255,7 +257,6 @@
 		600000000000000000000014 /* GlucoseMonitorWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = GlucoseMonitorWidget.entitlements; sourceTree = "<group>"; };
 		600000000000000000000015 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		600000000000000000000016 /* GlucoseMonitorWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = GlucoseMonitorWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
-		600000000000000000000024 /* SceneKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SceneKit.framework; path = System/Library/Frameworks/SceneKit.framework; sourceTree = SDKROOT; };
 		600000000000000000000040 /* GlucoseMonitorTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = GlucoseMonitorTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		600000000000000000000041 /* TestHelpers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestHelpers.swift; sourceTree = "<group>"; };
 		600000000000000000000042 /* AppStateBugTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStateBugTests.swift; sourceTree = "<group>"; };
@@ -310,7 +311,6 @@
 		600000000000000000000096 /* InsulinMarkerLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsulinMarkerLayoutTests.swift; sourceTree = "<group>"; };
 		600000000000000000000F10 /* LongActingScheduleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LongActingScheduleTests.swift; sourceTree = "<group>"; };
 		600000000000000000000050 /* GlucoseUnit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlucoseUnit.swift; sourceTree = "<group>"; };
-		F5A1824D2FCC699A001AB224 /* BedsideModeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BedsideModeView.swift; sourceTree = "<group>"; };
 		F5B001002FCC7001001AB224 /* DashboardCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardCache.swift; sourceTree = "<group>"; };
 		F5B002012FCC7002001AB224 /* BackgroundRefreshService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundRefreshService.swift; sourceTree = "<group>"; };
 		F5D833292FCC1CA30027C6BB /* SignInView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignInView.swift; sourceTree = "<group>"; };
@@ -374,6 +374,7 @@
 		C00000000000000000000004 /* GlucoseMonitorWatchComplication.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = GlucoseMonitorWatchComplication.entitlements; sourceTree = "<group>"; };
 		B60000000000000000000012 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		600000000000000000000070 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		6000000000000000000000F1 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -381,7 +382,6 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				700000000000000000000024 /* SceneKit.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -475,7 +475,6 @@
 				60000000000000000000000D /* SettingsView.swift */,
 				60000000000000000000000F /* InsulinIOB.swift */,
 				600000000000000000000010 /* DashboardExtras.swift */,
-				F5A1824D2FCC699A001AB224 /* BedsideModeView.swift */,
 				F5D833292FCC1CA30027C6BB /* SignInView.swift */,
 				600000000000000000000060 /* OnboardingViewModels.swift */,
 				600000000000000000000061 /* OnboardingRegisterView.swift */,
@@ -510,6 +509,7 @@
 		800000000000000000000003 /* Shared */ = {
 			isa = PBXGroup;
 			children = (
+				6000000000000000000000F1 /* PrivacyInfo.xcprivacy */,
 				B6000000000000000000000F /* AlertBuzzPolicy.swift */,
 				B6000000000000000000000D /* GlancePresentation.swift */,
 				B60000000000000000000006 /* WatchHandoff.swift */,
@@ -570,7 +570,6 @@
 		800000000000000000000007 /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
-				600000000000000000000024 /* SceneKit.framework */,
 			);
 			name = Frameworks;
 			sourceTree = "<group>";
@@ -780,6 +779,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				7000000000000000000000F1 /* PrivacyInfo.xcprivacy in Resources */,
 				700000000000000000000007 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -795,6 +795,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				7000000000000000000000F2 /* PrivacyInfo.xcprivacy in Resources */,
 				700000000000000000000070 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -803,6 +804,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				7000000000000000000000F3 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -810,6 +812,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				7000000000000000000000F4 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -829,7 +832,6 @@
 				B70000000000000000000004 /* WatchStripModel.swift in Sources */,
 				B70000000000000000000002 /* TrendArrow.swift in Sources */,
 				700000000000000000007E01 /* GlucoseActivityAttributes.swift in Sources */,
-				F5A182502FCC699A001AB224 /* BedsideModeView.swift in Sources */,
 				700000000000000000000001 /* GlucoseMonitorApp.swift in Sources */,
 				70000000000000000000000A /* AppState.swift in Sources */,
 				700000000000000000000F01 /* WatchStrip.swift in Sources */,

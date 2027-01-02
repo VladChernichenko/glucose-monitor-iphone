@@ -4,6 +4,8 @@
 <dict>
 	<key>CFBundleIcons</key>
 	<dict/>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>
@@ -11,10 +13,6 @@
 	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>Take a photo of your meal to log it with your glucose reading.</string>
-	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Not used.</string>
-	<key>com.apple.developer.arkit</key>
-	<true/>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Choose a meal photo from your library to analyze its nutrition.</string>
 	<key>NSSupportsLiveActivities</key>

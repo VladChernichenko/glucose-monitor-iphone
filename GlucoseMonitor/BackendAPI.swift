@@ -704,13 +704,6 @@ enum BackendAPI {
 
     // MARK: - Request helpers
 
-    private static let photoAnalysisSession: URLSession = {
-        let c = URLSessionConfiguration.default
-        c.timeoutIntervalForRequest = 300
-        c.timeoutIntervalForResource = 300
-        return URLSession(configuration: c)
-    }()
-
     static func authorizedRequest(path: String, method: String = "GET") throws -> URLRequest {
         let ud = GlucoseMonitorAPI.sharedDefaults()
         let base = GlucoseMonitorAPI.effectiveBackendBaseURL()
@@ -1572,34 +1565,6 @@ enum BackendAPI {
     }
 
     // MARK: - Nutrition
-
-    /// Send a meal photo to the backend vision LLM and get a NutritionSnapshot back.
-    static func analyzePhotoNutrition(image: UIImage) async throws -> NutritionSnapshot {
-        let squareImage = cropToSquare(image)
-        let resized = resizeImage(squareImage, maxSide: 1024)
-        guard let jpeg = compressUnder1MB(resized) else {
-            throw GlucoseMonitorAPI.APIError.decoding(
-                NSError(domain: "BackendAPI", code: 0,
-                        userInfo: [NSLocalizedDescriptionKey: "Could not compress image under 1 MB"])
-            )
-        }
-        return try await performWithRefresh {
-            var req = try authorizedRequest(path: "/api/nutrition/analyze-image", method: "POST")
-            let boundary = "Boundary-\(UUID().uuidString)"
-            req.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
-            var body = Data()
-            body.append("--\(boundary)\r\n".data(using: .utf8)!)
-            body.append("Content-Disposition: form-data; name=\"photo\"; filename=\"meal.jpg\"\r\n".data(using: .utf8)!)
-            body.append("Content-Type: image/jpeg\r\n\r\n".data(using: .utf8)!)
-            body.append(jpeg)
-            body.append("\r\n--\(boundary)--\r\n".data(using: .utf8)!)
-            req.httpBody = body
-            req.timeoutInterval = 300
-            let (data, resp) = try await photoAnalysisSession.data(for: req)
-            try checkStatus(resp, data: data)
-            return try GlucoseMonitorAPI.jsonDecoder().decode(NutritionSnapshot.self, from: data)
-        }
-    }
 
     // MARK: - Glucose status (Nightscout mg/dL)
 
