@@ -31,18 +31,38 @@ final class BackendAPIBugTests: XCTestCase {
             "I1: The accessToken storage key must not change; it is used for Keychain migration.")
     }
 
-    // MARK: - I3: analyzePhotoNutrition creates a new URLSession per call (memory leak)
+    // MARK: - TestFlight prep: dead code and unused permissions stay out
 
-    // I3: analyzePhotoNutrition reuses a static URLSession (300s timeout).
-    func testAnalyzePhotoNutrition_sessionCreation() throws {
-        let backendAPIPath = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .appendingPathComponent("GlucoseMonitor/BackendAPI.swift")
-        let source = try String(contentsOf: backendAPIPath, encoding: .utf8)
-        XCTAssertTrue(
-            source.contains("photoAnalysisSession"),
-            "I3: BackendAPI must declare a shared photoAnalysisSession URLSession.")
+    // The old single-photo nutrition call (POST /api/nutrition/analyze-image) had no caller; meal photos
+    // go through the chat. BedsideModeView (and SceneKit, linked only for it) was never shown.
+    func testDeadPhotoAnalysisCallAndBedsideModeAreGone() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let backendAPI = try String(contentsOf: root.appendingPathComponent("GlucoseMonitor/BackendAPI.swift"), encoding: .utf8)
+        XCTAssertFalse(backendAPI.contains("/api/nutrition/analyze-image"))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("GlucoseMonitor/BedsideModeView.swift").path))
+        let project = try String(contentsOf: root.appendingPathComponent("GlucoseMonitor.xcodeproj/project.pbxproj"), encoding: .utf8)
+        XCTAssertFalse(project.contains("SceneKit.framework"))
+        XCTAssertFalse(project.contains("BedsideModeView"))
+    }
+
+    // App Review rejects purpose strings for features the app never uses, and asks about encryption on
+    // every upload unless Info.plist answers it.
+    func testAppInfoPlistIsReadyForTestFlight() {
+        let info = Bundle.main.infoDictionary ?? [:]
+        XCTAssertNil(info["NSLocationWhenInUseUsageDescription"], "Location is not used.")
+        XCTAssertNil(info["com.apple.developer.arkit"], "ARKit is not used.")
+        XCTAssertEqual(info["ITSAppUsesNonExemptEncryption"] as? Bool, false,
+                       "Only HTTPS/TLS and Keychain: exempt encryption.")
+    }
+
+    func testPrivacyManifestShipsInTheApp() throws {
+        let url = try XCTUnwrap(Bundle.main.url(forResource: "PrivacyInfo", withExtension: "xcprivacy"),
+                                "PrivacyInfo.xcprivacy must be in the app's resources.")
+        let manifest = try XCTUnwrap(
+            PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil) as? [String: Any])
+        XCTAssertEqual(manifest["NSPrivacyTracking"] as? Bool, false)
+        let apis = try XCTUnwrap(manifest["NSPrivacyAccessedAPITypes"] as? [[String: Any]])
+        XCTAssertTrue(apis.contains { $0["NSPrivacyAccessedAPIType"] as? String == "NSPrivacyAccessedAPICategoryUserDefaults" })
     }
 
     // MARK: - iOS-9: Timezone offset sign convention and wall-clock timestamps
